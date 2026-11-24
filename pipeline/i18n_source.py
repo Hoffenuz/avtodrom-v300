@@ -43,6 +43,7 @@ S = {
                       "Без зданий, машин и декора — для слабых телефонов (со следующей поездки)"),
     "menu.site": ("Saytga", "Сайтга", "На сайт"),
     "menu.app": ("Ilova", "Илова", "Приложение"),
+    "app.android_title": ("Android uchun ilova", "Android учун илова", "Приложение для Android"),
     "app.windows_title": ("Kompyuter uchun ilova", "Компьютер учун илова", "Приложение для компьютера"),
     "app.why": ("Ilovani yuklab olsangiz har safar yuklanishni kutmaysiz: grafika yuqoriroq, qotishlar va ovoz "
                 "uzilishlari bo‘lmaydi, internetsiz ham ishlaydi.",
@@ -410,6 +411,10 @@ S = {
     "set.reset_title": ("Sozlamalarni tiklash", "Созламаларни тиклаш", "Сброс настроек"),
     "set.reset_desc": ("Barcha sozlamalar dastlabki holatiga qaytadi", "Барча созламалар дастлабки ҳолатига қайтади",
                        "Все настройки вернутся к исходным"),
+    "set.speed_limiter": ("Tezlikni yumshatish", "Тезликни юмшатиш", "Ограничитель скорости"),
+    "set.speed_limiter_desc": ("Gaz bosib turilsa ham mashina 20 km/soatdan oshmaydi (tezlanish mashqida 40)",
+                               "Газ босиб турилса ҳам машина 20 км/соатдан ошмайди (тезланиш машқида 40)",
+                               "Даже при зажатом газе машина не превышает 20 км/ч (в упражнении на разгон 40)"),
     "set.auto_clutch_desc": ("Mexanikada muftani ilova o‘zi boshqaradi", "Механикада муфтани илова ўзи бошқаради",
                              "На механике сцеплением управляет приложение"),
     "set.wheel_group": ("Ekrandagi rul joylashuvi", "Экрандаги рул жойлашуви", "Положение экранного руля"),

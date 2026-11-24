@@ -104,6 +104,11 @@
   "uz_cyrl": "Илова",
   "ru": "Приложение"
  },
+ "app.android_title": {
+  "uz_latn": "Android uchun ilova",
+  "uz_cyrl": "Android учун илова",
+  "ru": "Приложение для Android"
+ },
  "app.windows_title": {
   "uz_latn": "Kompyuter uchun ilova",
   "uz_cyrl": "Компьютер учун илова",
@@ -1418,6 +1423,16 @@
   "uz_latn": "Barcha sozlamalar dastlabki holatiga qaytadi",
   "uz_cyrl": "Барча созламалар дастлабки ҳолатига қайтади",
   "ru": "Все настройки вернутся к исходным"
+ },
+ "set.speed_limiter": {
+  "uz_latn": "Tezlikni yumshatish",
+  "uz_cyrl": "Тезликни юмшатиш",
+  "ru": "Ограничитель скорости"
+ },
+ "set.speed_limiter_desc": {
+  "uz_latn": "Gaz bosib turilsa ham mashina 20 km/soatdan oshmaydi (tezlanish mashqida 40)",
+  "uz_cyrl": "Газ босиб турилса ҳам машина 20 км/соатдан ошмайди (тезланиш машқида 40)",
+  "ru": "Даже при зажатом газе машина не превышает 20 км/ч (в упражнении на разгон 40)"
  },
  "set.auto_clutch_desc": {
   "uz_latn": "Mexanikada muftani ilova o‘zi boshqaradi",

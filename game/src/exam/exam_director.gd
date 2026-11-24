@@ -21,6 +21,7 @@ signal cue(key: String)
 enum State { PREPARE, RUNNING, FINISHED, FAILED }
 
 const SPEED_LIMIT := 20.0
+const ACCEL_LIMIT := 40.0 # the acceleration section's upper limit (№31 above it)
 const SPEED_GROSS := 40.0
 const OVERSPEED_STEP := 5.0 # seconds per 5-point penalty above 20 km/h
 ## How long the car must stay above 40 km/h for №31: a knock off a kerb must
@@ -275,6 +276,15 @@ func _run(dt: float) -> void:
 			break
 	if all_done and state == State.RUNNING:
 		_end(State.FINISHED)
+
+
+## The speed the rules allow right now (km/h): 20 on the avtodrom, 40 in the
+## acceleration section (sign 3.24). The drive's speed governor holds to it.
+func speed_limit_kmh() -> float:
+	for ex in active:
+		if ex.suspends_speed_limit():
+			return ACCEL_LIMIT
+	return SPEED_LIMIT
 
 
 func _general_rules(dt: float) -> void:

@@ -300,6 +300,7 @@ func _build_controls() -> void:
 		_row("set.screen_controls", _segmented_int("screen_controls", [[0, Loc.t("set.off")], [1, Loc.t("set.on")]],
 				1 if touch else 0))
 	_row("set.auto_clutch", _toggle("auto_clutch"), "set.auto_clutch_desc")
+	_row("set.speed_limiter", _toggle("speed_limiter"), "set.speed_limiter_desc")
 	if touch:
 		var modes := [["wheel", Loc.t("set.steer_wheel")], ["buttons", Loc.t("set.steer_buttons")]]
 		if Settings.is_mobile():

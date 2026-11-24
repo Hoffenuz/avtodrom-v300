@@ -375,7 +375,10 @@ func _watch_frame_rate(delta: float) -> void:
 	else:
 		set_process(false) # nothing left to lower
 		return
-	if hud:
+	# Said once per install: a slow phone steps down over several drives, and
+	# the same notice at the start of each one only annoyed.
+	if hud and not bool(Settings.get_value("quality_notice")):
+		Settings.set_value("quality_notice", true)
 		hud.show_center(Loc.t("hud.quality_lowered"), UITheme.INFO, 3.0)
 
 
@@ -390,11 +393,32 @@ func _physics_process(delta: float) -> void:
 	controls.car_speed = car.get_forward_speed()
 	if autopilot and autopilot.active:
 		return
-	car.throttle = controls.throttle
-	car.brake = controls.brake
+	var gov := _governor(controls.throttle, controls.brake)
+	car.throttle = gov.x
+	car.brake = gov.y
 	car.clutch = controls.clutch
 	car.steering_wheel = controls.steer_deg
 	_indicator_self_cancel()
+
+
+const GOVERNOR_MARGIN := 1.0 # km/h under the limit where the throttle is gone
+const GOVERNOR_BAND := 3.5 # km/h over which it fades out (no jolt at the limit)
+
+## "Tezlikni yumshatish" (Settings speed_limiter, on by default): a held
+## pedal - W on a keyboard went from 0 to 40 km/h in first gear - no longer
+## takes the car past the limit of the moment (20 km/h, 40 in the
+## acceleration section). The throttle fades out over the last few km/h and
+## a light brake holds the car on a slope; the player's own brake wins.
+## Returns (throttle, brake).
+func _governor(throttle: float, brake: float) -> Vector2:
+	if not bool(Settings.get_value("speed_limiter")):
+		return Vector2(throttle, brake)
+	var limit := director.speed_limit_kmh() if director else ExamDirector.SPEED_LIMIT
+	var kmh := absf(car.get_forward_speed()) * 3.6
+	var top := limit - GOVERNOR_MARGIN
+	throttle *= clampf((top - kmh) / GOVERNOR_BAND, 0.0, 1.0)
+	brake = maxf(brake, clampf((kmh - limit + 0.5) * 0.08, 0.0, 0.3))
+	return Vector2(throttle, brake)
 
 
 ## Real indicator stalks cancel when the wheel comes back after a turn.

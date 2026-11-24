@@ -126,7 +126,11 @@ $GODOT_HEAD_INCLUDE
 // Where the apps are, and what this device is (the game reads both too).
 window.AVTODROM = {
 	site: 'https://www.avtotestu.uz/',
-	windows: 'https://pub-ada2d6b89d42476e891d0e3b45ca4777.r2.dev/AvtoSmart-Avtodrom-Setup-1.0.7.exe',
+	windows: 'https://media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-1.0.15.exe',
+	// The Android app's Play listing. androidLive: false until the app is
+	// out (phones read "soon on Google Play"); true gives them the link.
+	android: 'https://play.google.com/store/apps/details?id=uz.avtosmart.avtodrom',
+	androidLive: false,
 	platform: /android/i.test(navigator.userAgent) ? 'android'
 		: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios'
 		: /windows/i.test(navigator.userAgent) ? 'windows' : 'other',
@@ -314,22 +318,35 @@ window.AVTODROM = {
 	};
 })();
 
-// The app is smoother: say so - on Windows with its download; on Android
-// it is not out yet, so only that it comes to Google Play (no link).
+// The app is smoother: say so, by device - Android phones and tablets the
+// Google Play app (until it is out only that it comes, no link), Windows
+// computers the installer. iPhone, Mac and Linux have no app: no card.
 (function () {
 	const A = window.AVTODROM, card = document.getElementById('app-card');
 	if (A.src === 'app') return;
+	let text, url, button;
 	if (A.platform === 'android') {
-		card.innerHTML = '<div><b>Android ilova tez orada Google Play&#8217;da</b> — grafika yuqori, qotishlar'
-			+ ' bo&#8216;lmaydi, internetsiz ishlaydi.</div>';
-		card.style.display = 'flex';
+		if (!A.androidLive) {
+			card.innerHTML = '<div><b>Android ilova tez orada Google Play&#8217;da</b> — grafika yuqori, qotishlar'
+				+ ' bo&#8216;lmaydi, internetsiz ishlaydi.</div>';
+			card.style.display = 'flex';
+			return;
+		}
+		text = '<b>Android ilova Google Play&#8217;da</b> — yuklanishni kutmaysiz, grafika yuqori,'
+			+ ' internetsiz ishlaydi.';
+		url = A.android;
+		button = 'Google Play';
+	} else if (A.platform === 'windows') {
+		text = '<b>Windows uchun ilova</b> — yuklab olinsa yuklanishni kutmaysiz, grafika yuqori'
+			+ ' va internetsiz ishlaydi.';
+		url = A.windows;
+		button = 'Yuklab olish';
+	} else {
 		return;
 	}
-	if (A.platform !== 'windows') return;
-	card.innerHTML = '<div><b>Windows uchun ilova</b> — yuklab olinsa yuklanishni kutmaysiz, grafika yuqori'
-		+ ' va qotishlar bo&#8216;lmaydi.</div><a target="_blank" rel="noopener"></a>';
-	card.querySelector('a').href = A.windows;
-	card.querySelector('a').textContent = 'Yuklab olish';
+	card.innerHTML = '<div>' + text + '</div><a target="_blank" rel="noopener"></a>';
+	card.querySelector('a').href = url;
+	card.querySelector('a').textContent = button;
 	card.style.display = 'flex';
 })();
 

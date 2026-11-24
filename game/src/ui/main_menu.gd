@@ -483,7 +483,7 @@ func _app_dialog() -> void:
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	var soon := WebLinks.app_soon()
-	v.add_child(UITheme.label(Loc.t("app.soon_title" if soon else "app.windows_title"), 26, UITheme.GO, true))
+	v.add_child(UITheme.label(Loc.t("app.soon_title" if soon else ("app.android_title" if OS.has_feature("web_android") else "app.windows_title")), 26, UITheme.GO, true))
 	var d := UITheme.label(Loc.t("app.soon" if soon else "app.why"), 18, UITheme.TEXT)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.custom_minimum_size = Vector2(minf(560.0, _vw() * 0.8), 0)

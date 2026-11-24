@@ -273,3 +273,13 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
   yotiq holatga o'tkazadi; RAF avg/p95 qatorlari; ekran 120 Hz bo'lsa kadr vaqti 16,7 ms dan pastni
   ko'rsatadi, 60 Hz rejimga tushib qolsa hammasi 16,7 ko'rinadi — `dumpsys display | grep renderFrameRate`).
   Kompyuterda telefon rejimi: `webtest/desk_phone.js` (Playwright, Android UA, 904x407 @3x).
+
+## Play Store oldidan (2026-11-24)
+- **Tezlikni yumshatish** (`speed_limiter`, sukut bo'yicha yoqiq; Sozlamalar → Boshqaruv): `Drive._governor()`
+  gazni `ExamDirector.speed_limit_kmh()` (20; tezlanish mashqida 40) dan 1 km/soat pastda 3.5 km/soat
+  oraliqda so'ndiradi, oshsa yengil tormoz (≤0.3). Avtopilotga ta'sir qilmaydi. Sinov natijasi: gaz to'liq
+  bosilganda Nexia/Cobalt ~18.5 km/soat (o'chiq — 50).
+- "Grafika pasaytirildi" xabari bir marta (`quality_notice`); keyingi avto-pasaytirishlar jim.
+- Web ilova kartasi: `window.AVTODROM.androidLive` (shell.html) `true` bo'lsa Android'da Google Play
+  tugmasi (`WebLinks.android_live()/app_url()`, menyuda "Android uchun ilova"), aks holda "tez orada".
+  Windows o'rnatuvchi: media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-<ver>.exe (`windows:` + `WebLinks.WINDOWS`).

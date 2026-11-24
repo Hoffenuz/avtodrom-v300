@@ -21,6 +21,9 @@ const DEFAULTS := {
 	"paint_onix": "",
 	"auto_clutch": true, # manual gearbox: the simulation works the clutch
 	"abs": true,
+	# "Tezlikni yumshatish": a held pedal does not take the car past the
+	# avtodrom's 20 km/h (40 in the acceleration section) - Drive._governor.
+	"speed_limiter": true,
 	"steering_mode": "wheel", # wheel | tilt | buttons (on-screen controls)
 	# On-screen wheel, pedals and switches: -1 = automatic (phones and
 	# tablets yes, computers no), 0 = off, 1 = on.
@@ -65,6 +68,9 @@ const DEFAULTS := {
 	# The player picked the quality in Settings: it is then never lowered
 	# automatically.
 	"quality_user": false,
+	# The "graphics lowered for your device" notice was shown once: later
+	# automatic steps down are silent (the notice came at every drive).
+	"quality_notice": false,
 	"renderer_checked": false,
 	"web_warm": false,
 	"web_detect": 0, # which browser detection picked the level (WEB_DETECT)
