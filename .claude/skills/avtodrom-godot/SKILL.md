@@ -280,6 +280,5 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
   oraliqda so'ndiradi, oshsa yengil tormoz (≤0.3). Avtopilotga ta'sir qilmaydi. Sinov natijasi: gaz to'liq
   bosilganda Nexia/Cobalt ~18.5 km/soat (o'chiq — 50).
 - "Grafika pasaytirildi" xabari bir marta (`quality_notice`); keyingi avto-pasaytirishlar jim.
-- Web ilova kartasi: `window.AVTODROM.androidLive` (shell.html) `true` bo'lsa Android'da Google Play
-  tugmasi (`WebLinks.android_live()/app_url()`, menyuda "Android uchun ilova"), aks holda "tez orada".
-  Windows o'rnatuvchi: media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-<ver>.exe (`windows:` + `WebLinks.WINDOWS`).
+- Android ilova Play'da (2026-11-26, `androidLive: true`). Telefonda sahifa ochilganda `#app-promo` (z 15, aylantirish ogohlantirishidan ustun): Android - Play tugmasi (referrer utm_source=avtodrom_web), iPhone - "tez orada"; X 3 kun, Play bosilsa 30 kun yashirinadi (localStorage `avtodrom-app-promo`). `?src=app` da yo'q. Kichik karta va menyu "Ilova" ham Play'ga olib boradi.
+- Windows o'rnatuvchi: media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-<ver>.exe (`windows:` + `WebLinks.WINDOWS`).

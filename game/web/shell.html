@@ -85,6 +85,44 @@ body { color: #e8f5ee; background: #0b1f17; overflow: hidden; touch-action: none
 #rotate-hint b { font-size: 56px; line-height: 1.2; }
 @media (orientation: portrait) and (pointer: coarse) { #rotate-hint { display: flex; } }
 
+/* Phones: "get the app on Google Play" over everything (also before the
+   "turn the phone" hint) when the page opens; the cross closes it. */
+#app-promo { display: none; position: fixed; inset: 0; z-index: 15; align-items: center; justify-content: center;
+	padding: 16px; box-sizing: border-box; background: rgba(4, 16, 11, .9); color: #e8f5ee;
+	font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow-y: auto; }
+#app-promo.on { display: flex; }
+#promo-box { position: relative; width: min(400px, 100%); box-sizing: border-box; padding: 26px 22px 18px;
+	border-radius: 20px; background: linear-gradient(180deg, #123527, #0b1f17); border: 1px solid rgba(163,230,53,.35);
+	box-shadow: 0 18px 48px rgba(0,0,0,.5); text-align: center; }
+#promo-close { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; border-radius: 22px;
+	background: transparent; color: rgba(232,245,238,.75); font: 400 30px/44px system-ui, sans-serif; cursor: pointer; }
+#promo-close:active { background: rgba(255,255,255,.1); }
+#promo-head { display: flex; align-items: center; gap: 14px; text-align: left; margin: 0 30px 14px 0; }
+#promo-head img { width: 64px; height: 64px; border-radius: 15px; flex: none; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+#promo-head b { display: block; font-size: 19px; }
+#promo-head small { color: rgba(232,245,238,.65); font-size: 13px; }
+#promo-title { margin: 0 0 10px; font-size: 21px; line-height: 1.25; color: #a3e635; }
+#promo-list { margin: 0 0 18px; padding: 0; list-style: none; text-align: left; }
+#promo-list li { padding: 3px 0 3px 26px; position: relative; }
+#promo-list li::before { content: '\2713'; position: absolute; left: 4px; color: #22c55e; font-weight: 700; }
+#promo-get { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 18px;
+	border-radius: 12px; background: #000; border: 1px solid #a6a6a6; color: #fff; text-decoration: none; }
+#promo-get svg { width: 30px; height: 33px; flex: none; }
+#promo-get span { text-align: left; line-height: 1.15; }
+#promo-get small { display: block; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; opacity: .85; }
+#promo-get b { font-size: 21px; font-weight: 600; }
+#promo-later { margin-top: 10px; padding: 10px 16px; border: 0; background: transparent; color: rgba(232,245,238,.7);
+	font: 500 15px system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+@media (max-height: 480px) {
+	#promo-box { width: min(560px, 100%); padding: 16px 18px 10px; }
+	#promo-head { margin-bottom: 8px; }
+	#promo-head img { width: 48px; height: 48px; border-radius: 12px; }
+	#promo-title { font-size: 18px; margin-bottom: 6px; }
+	#promo-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; margin-bottom: 10px;
+		font-size: 13px; }
+	#promo-later { margin-top: 4px; padding: 6px 12px; }
+}
+
 #stopped { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 18px;
 	align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; text-align: center;
 	background: rgba(7, 24, 17, .94); font-size: 16px; line-height: 1.5; }
@@ -121,6 +159,27 @@ $GODOT_HEAD_INCLUDE
 	<div id="status-notice"></div>
 </div>
 <div id="rotate-hint"><b>&#8635;</b>Telefonni gorizontal holatga o&#8216;giring<br><small>Поверните телефон горизонтально</small></div>
+<div id="app-promo" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+	<div id="promo-box">
+		<button id="promo-close" type="button" aria-label="Yopish">&#215;</button>
+		<div id="promo-head">
+			<img src="index.180x180.png" alt="" width="64" height="64">
+			<div><b>Avtodrom</b><small>AvtoSmart &#183; amaliy imtihon trenajyori</small></div>
+		</div>
+		<h2 id="promo-title"></h2>
+		<ul id="promo-list"></ul>
+		<a id="promo-get" target="_blank" rel="noopener">
+			<svg viewBox="0 0 30 33" aria-hidden="true">
+				<path fill="#00d7fe" d="M1.2.5C.8.9.6 1.6.6 2.4v28.2c0 .8.2 1.5.6 1.9l.1.1L17 16.8v-.4L1.3.4z"/>
+				<path fill="#ffce00" d="M22.3 22.1 17 16.8v-.4l5.3-5.3.1.1 6.2 3.5c1.8 1 1.8 2.7 0 3.7l-6.2 3.5z"/>
+				<path fill="#ff3a44" d="M22.4 22 17 16.6 1.2 32.5c.6.6 1.6.7 2.7.1L22.4 22"/>
+				<path fill="#00f076" d="M22.4 11.2 3.9.7C2.8.1 1.8.2 1.2.8L17 16.6z"/>
+			</svg>
+			<span><small></small><b>Google Play</b></span>
+		</a>
+		<button id="promo-later" type="button"></button>
+	</div>
+</div>
 
 <script>
 // Where the apps are, and what this device is (the game reads both too).
@@ -130,7 +189,7 @@ window.AVTODROM = {
 	// The Android app's Play listing. androidLive: false until the app is
 	// out (phones read "soon on Google Play"); true gives them the link.
 	android: 'https://play.google.com/store/apps/details?id=uz.avtosmart.avtodrom',
-	androidLive: false,
+	androidLive: true, // on Google Play since 2026-11-26
 	platform: /android/i.test(navigator.userAgent) ? 'android'
 		: /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'ios'
 		: /windows/i.test(navigator.userAgent) ? 'windows' : 'other',
@@ -348,6 +407,64 @@ window.AVTODROM = {
 	card.querySelector('a').href = url;
 	card.querySelector('a').textContent = button;
 	card.style.display = 'flex';
+})();
+
+// Phones, as the page opens (before the "turn the phone" hint): the app on
+// Google Play, full size. Android gets the download; the iPhone app is not
+// out, so iPhones only hear that it comes. The cross or "continue" closes it
+// for PROMO_QUIET_DAYS; after a tap on Google Play it stays away longer.
+(function () {
+	const A = window.AVTODROM, el = document.getElementById('app-promo');
+	const KEY = 'avtodrom-app-promo', PROMO_QUIET_DAYS = 3, AFTER_GET_DAYS = 30;
+	if (A.src === 'app' || !el) return;
+	if (A.platform !== 'android' && A.platform !== 'ios') return;
+	if (A.platform === 'android' && !A.androidLive) return;
+	let until = 0;
+	try { until = +localStorage.getItem(KEY) || 0; } catch (e) {}
+	if (Date.now() < until) return;
+	const T = {
+		uz_latn: { title: 'Ilovani Google Play&#8217;dan yuklab oling', get: 'Yuklab oling', later: 'Brauzerda davom etish',
+			ios_title: 'iPhone uchun ilova tez orada', ios_later: 'Brauzerda davom etish', close: 'Yopish',
+			list: ['Har safar yuklanishni kutmaysiz', 'Grafika yuqoriroq, qotishlar yo&#8216;q', 'Internetsiz ishlaydi'],
+			ios_list: ['Hozircha shu yerda — brauzerda mashq qiling', 'Android ilovasi Google Play&#8217;da bor'] },
+		uz_cyrl: { title: 'Иловани Google Play&#8217;дан юклаб олинг', get: 'Юклаб олинг', later: 'Браузерда давом этиш',
+			ios_title: 'iPhone учун илова тез орада', ios_later: 'Браузерда давом этиш', close: 'Ёпиш',
+			list: ['Ҳар сафар юкланишни кутмайсиз', 'Графика юқорироқ, қотишлар йўқ', 'Интернетсиз ишлайди'],
+			ios_list: ['Ҳозирча шу ерда — браузерда машқ қилинг', 'Android иловаси Google Play&#8217;да бор'] },
+		ru: { title: 'Скачайте приложение в Google Play', get: 'Доступно в', later: 'Продолжить в браузере',
+			ios_title: 'Приложение для iPhone скоро', ios_later: 'Продолжить в браузере', close: 'Закрыть',
+			list: ['Не нужно ждать загрузки', 'Графика выше, без подвисаний', 'Работает без интернета'],
+			ios_list: ['А пока тренируйтесь здесь, в браузере', 'Для Android приложение уже в Google Play'] },
+	}[A.lang || 'uz_latn'] || {};
+	const ios = A.platform === 'ios';
+	const $ = function (id) { return document.getElementById(id); };
+	$('promo-title').innerHTML = ios ? T.ios_title : T.title;
+	$('promo-list').innerHTML = (ios ? T.ios_list : T.list).map(function (s) { return '<li>' + s + '</li>'; }).join('');
+	$('promo-later').textContent = ios ? T.ios_later : T.later;
+	$('promo-close').setAttribute('aria-label', T.close);
+	const get = $('promo-get');
+	if (ios) {
+		get.style.display = 'none';
+	} else {
+		// The referrer shows these installs apart in the Play Console.
+		get.href = A.android + '&referrer=' + encodeURIComponent('utm_source=avtodrom_web&utm_medium=banner');
+		get.querySelector('small').textContent = T.get;
+	}
+	function quiet(days) {
+		try { localStorage.setItem(KEY, String(Date.now() + days * 864e5)); } catch (e) {}
+	}
+	function close() {
+		el.classList.remove('on');
+		quiet(PROMO_QUIET_DAYS);
+	}
+	$('promo-close').addEventListener('click', close);
+	$('promo-later').addEventListener('click', close);
+	el.addEventListener('click', function (e) { if (e.target === el) close(); });
+	get.addEventListener('click', function () {
+		quiet(AFTER_GET_DAYS);
+		setTimeout(function () { el.classList.remove('on'); }, 300);
+	});
+	el.classList.add('on');
 })();
 
 // Full screen at the first tap or key (browsers allow it only then); on
