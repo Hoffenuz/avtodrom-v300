@@ -696,7 +696,11 @@ func _car_options_dialog() -> void:
 		var sw := Button.new()
 		sw.flat = true
 		sw.focus_mode = Control.FOCUS_NONE
-		sw.custom_minimum_size = Vector2(92, 96)
+		var caption := Loc.t("paint." + key)
+		var f := UITheme.regular()
+		var fs := 15
+		var w := f.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		sw.custom_minimum_size = Vector2(maxf(92.0, w + 8.0), 96)
 		sw.draw.connect(func() -> void:
 			var chosen := CarPaint.key_for(cid) == key
 			var c := Vector2(sw.size.x * 0.5, 34.0)
@@ -706,10 +710,6 @@ func _car_options_dialog() -> void:
 			sw.draw_circle(c, 24.0, row[2])
 			# A highlight, as on a paint sample.
 			sw.draw_circle(c + Vector2(-8, -9), 7.0, Color(1, 1, 1, 0.16 + 0.2 * float(row[3])))
-			var f := UITheme.regular()
-			var caption := Loc.t("paint." + key)
-			var fs := 15
-			var w := f.get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			sw.draw_string(f, Vector2(sw.size.x * 0.5 - w * 0.5, 86.0), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, fs,
 					UITheme.TEXT if chosen else UITheme.TEXT_DIM))
 		sw.pressed.connect(func() -> void:
