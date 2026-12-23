@@ -195,7 +195,7 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
 ## To'xtashni hisoblash (2026-12-12)
 - **Bitta joy: `exam/stop_watch.gd` (`StopWatch`)** — "mashina rostdan to'xtadi"ni hamma mashq shu orqali so'raydi:
   yer tezligi < 0.14 m/s **0.3 s** davom etsa to'xtash hisoblanadi (chiziqqa sudralib borish to'xtash emas),
-  tezlik 0.45 m/s dan oshsa yoki to'xtagan joydan 0.4 m siljisa tugaydi (motor silkitgan mashina hali turgan),
+  tezlik 0.45 m/s dan oshsa yoki to'xtagan joydan 0.25 m siljisa tugaydi (motor silkitgan mashina hali turgan),
   `held` — dam olish boshlangan paytdan, `total_held` — barcha to'xtashlar yig'indisi. `just_stopped` tikida
   `pos`/`front` — to'xtagan payt holati (keyin sudralgan joy emas).
 - **Tuzatilgan asosiy xato:** chiziqdan 3 m dan uzoqda to'xtasa, eski `ex_stop_line` o'sha to'xtashni o'chirib

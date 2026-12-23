@@ -197,7 +197,7 @@ dagi `MODELS` ga, g'ildirak bazasi/koleya C++ presetiga yoziladi.
 
 ## Yig'ish
 
-Talablar (Windows): Python 3.12+ (`pip install scons opencv-python shapely numpy`),
+Talablar (Windows): Python 3.12+ (`pip install scons -r pipeline/requirements.txt`),
 Visual Studio 2022 Build Tools (MSVC), Android uchun JDK 17 va Android SDK +
 NDK 28.2.13676358. Godot 4.7.2 va eksport shablonlari `tools/` ichida.
 

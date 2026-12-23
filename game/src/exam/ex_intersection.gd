@@ -1,7 +1,7 @@
 class_name ExIntersection
 extends Exercise
-## №3 regulated intersection (one pass; the route has four: left, right,
-## straight, right). On red/yellow stop no more than 1 m before the STOP
+## №3 regulated intersection (one pass; the route has four: straight,
+## straight, left, right). On red/yellow stop no more than 1 m before the STOP
 ## line; enter only on green; clear the junction within 30 s of green.
 ##   penalties: 24 (entered on a prohibiting signal / front over the STOP line
 ##              on red), 4 (stopped > 1 m before the line), 9 (> 30 s to pass
