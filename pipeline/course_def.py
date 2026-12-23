@@ -2,7 +2,7 @@
 Avtodrom course definition -> game/data/course.json (+ surface/edge grids).
 
 The geometry comes from the official Tashkent exam-centre scheme
-(reference/scheme_landscape.jpg, 11 px = 1 m). Grass islands and concrete
+(reference/scheme_landscape.jpg, 12 px = 1 m). Grass islands and concrete
 pads are traced automatically (extract_layout.py); everything with a rule
 attached to it — stop lines, start/finish, fixation lines, the route, the
 exercise zones, signs and traffic lights — is authored here in scheme pixel
@@ -23,6 +23,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import shapely
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -418,6 +419,29 @@ def round_corners(pts):
 
 
 islands_w = [round_corners(straighten_steps(isl)) for isl in islands_w]
+
+# Kerb corners the scheme draws square and the tracer left slanted: (grass box,
+# concrete box), px. The trucks' pocket (west end), P1 and the first car box.
+SQUARE_CORNERS_PX = [((1199, 414.7, 1216, 462), (1216, 412, 1240, 457.7)),
+                     (None, (1397.7, 980, 1420, 1006)),
+                     ((1250, 840, 1268.4, 866), None)]
+
+
+def square_corners(pts):
+    q = Polygon(pts).buffer(0)
+    for fill, cut in SQUARE_CORNERS_PX:
+        fill, cut = [None if b is None else Polygon(wl(list(box(*b).exterior.coords)[:-1])) for b in (fill, cut)]
+        if not q.buffer(0.02).intersects(fill or cut):
+            continue
+        if fill is not None:
+            q = q.union(fill)
+        if cut is not None:
+            q = q.difference(cut)
+        q = max(_parts(q.buffer(0)), key=lambda g: g.area).simplify(0.005)
+    return [[round(x, 3), round(y, 3)] for x, y in list(q.exterior.coords)[:-1]]
+
+
+islands_w = [square_corners(isl) for isl in islands_w]
 islands_px = [Polygon([px_of(p) for p in isl]).buffer(0) for isl in islands_w]
 islands_union_px = unary_union(islands_px)
 
@@ -811,7 +835,7 @@ INTERSECTION = {
         "N": line((1020, 514), (1078, 514)),
         "W": line((938, 616), (938, 660)),
         "E": line((1226, 572), (1226, 617)),
-        "S": line((1072, 722), (1134, 722)),
+        "S": line((1072, 722), (1131.5, 722)),
     },
     "box": wl([(1016, 514), (1226, 514), (1226, 722), (1016, 722)]),
 }
@@ -1053,7 +1077,7 @@ exercise(
 # 12. Finish line on the finish road (eastbound).
 exercise(
     id="finish", type="finish", name=NAMES["finish"],
-    finish_line=line((1878, 330), (1878, 414)),
+    finish_line=line((1878, 330), (1878, 407)),
     s0=s_after(1700, 385, s_int4), s1=round(ROUTE_LS.length / S, 2),
 )
 
@@ -1133,8 +1157,8 @@ def zebra(x0, y0, x1, y1, along, stripe=0.5, gap=0.55):
             add_rect_px(a, y0, a + stripe * S, y1)
 
 
-zebra(1083, 97, 1146, 177, "x", 0.42, 0.66)
-# The four crossings at the intersection have seven stripes each, as on the scheme.
+zebra(1083, 95, 1146, 174, "x", 0.58, 0.42)
+# The crossings at the intersection have seven stripes each too, as on the scheme.
 zebra(1020, 524, 1128, 572, "y", 0.62, 0.72)
 zebra(1024, 664, 1128, 710, "y", 0.62, 0.72)
 zebra(952, 580, 1016, 658, "x", 0.45, 0.52)
@@ -1142,19 +1166,16 @@ zebra(1139, 578, 1203, 656, "x", 0.45, 0.52)
 
 for e in EX:
     for key in ("stop_line", "finish_line"):
-        if key in e:
+        if key in e and e["type"] != "intersection":  # the intersection's four are below
             add_stop_line(e[key])
     if e["type"] == "start":
         add_stop_line(e["start_line"], 0.5)
     # The estakada has only its STOP line painted; the fixation line (how far
     # back the whole vehicle must stand) is the examiner's rule, not a marking.
-    if e["type"] == "box":
-        add_stop_line(e["fixation_line"], e["fixation_width"])
-        add_line([px_of(e["limit_line"]["a"]), px_of(e["limit_line"]["b"])], e["limit_width"], color="yellow")
-# The trucks' box P1 is painted like the cars' one.
-add_stop_line(line((TBOX_FIX_X, _TBY0), (TBOX_FIX_X, _TBY1)), FIX_WIDTH)
-add_line([px_of(line((TBOX_LIMIT_X, _TBY0), (TBOX_LIMIT_X, _TBY1))["a"]),
-          px_of(line((TBOX_LIMIT_X, _TBY0), (TBOX_LIMIT_X, _TBY1))["b"])], BOX_LIMIT_WIDTH, color="yellow")
+# The cars' box and the trucks' box P1, painted alike on both routes.
+for _fx, _lx, _y0, _y1 in ((BOX_FIX_X, BOX_LIMIT_X, _BY0, _BY1), (TBOX_FIX_X, TBOX_LIMIT_X, _TBY0, _TBY1)):
+    add_stop_line(line((_fx, _y0), (_fx, _y1)), FIX_WIDTH)
+    add_line([(_lx, _y0), (_lx, _y1)], BOX_LIMIT_WIDTH, color="yellow")
 # Every parking pocket has its fixation band, the same distance from its kerb.
 for _k in POCKETS_PX:
     _fy = _k[1] + round(0.80 * S)
@@ -1166,7 +1187,8 @@ for l in INTERSECTION["stop_lines"].values():
 
 # Painted words are readable by the driver the marking addresses.
 texts.append({"text": "СТАРТ", "pos": w(1448, 136), "yaw": HEAD["W"], "size": 2.1})
-texts.append({"text": "ФИНИШ", "pos": w(1852, 367), "yaw": HEAD["E"], "size": 2.1})
+# Condensed ("squeeze" on the word's length) to stay between the lane's edge lines, as on the scheme.
+texts.append({"text": "ФИНИШ", "pos": w(1855, 367), "yaw": HEAD["E"], "size": 2.1, "squeeze": 0.75})
 
 # Start box and the stop-line lane box on the top road.
 add_line([(1170, 95), (1419, 95)], 0.15)
@@ -1193,18 +1215,21 @@ FENCE_LINE_PX = ([(_FX1, _FY0), (_FX1, _FY1)] + arc_px(_FX0 + 58, _FY1 - 58, 58,
 
 # Lane dividers.
 add_line([(1172, 134), (1417, 134)], 0.12)                               # start box: solid
+add_line([(1146, 134), (1165, 134)], 0.12)                               # stop line to crossing
 # Top road: a solid divider that bends round the top-left corner into the
 # left road, where it turns dashed.
 add_line([(1080, 134), (210, 134)] + arc_px(210, 239, 105, 105, 270, 180), 0.12)
-add_line([(105, 250), (105, 427)], 0.12, dash=[3.0, 6.0])                # left road
-add_line([(1180, 372), (1860, 372)], 0.12, dash=[3.0, 6.0])              # finish road
-add_line([(1236, 574), (2030, 574)], 0.12, dash=[3.0, 6.0])              # parallel road
+# Dash and gap as measured on the scheme (each road has its own).
+add_line([(105, 249), (105, 428)], 0.12, dash=[1.05, 0.67])              # left road
+add_line([(1216, 372), (1839, 372)], 0.12, dash=[3.0, 3.28])             # finish road, up to the word
+add_line([(1254, 574), (2026, 574)], 0.12, dash=[1.7, 1.6])              # parallel road
 # North leg: the divider runs up from the stop line and splits into two curves,
 # one to the nose of the island west of it, one to the corner of the parking lot.
 add_line(arc_px(1138, 400, 60, 70, -90, -180) + [(1078, 512)], 0.12)
-add_line([(955, 221)] + arc_px(1025, 295, 53, 74, -90, 0), 0.12)
-add_line([(1078, 295), (1078, 400)], 0.12)
-add_line([(1075, 724), (1075, 990)], 0.12)                                # south leg divider
+add_line([(955, 220.5), (974, 221.2), (982, 222.3), (990, 223.7), (998, 225.6), (1006, 228), (1014, 231),
+          (1022, 234.6), (1030, 238.9), (1038, 243.6), (1046, 249), (1054, 255.6), (1059.7, 261), (1064.4, 266.2),
+          (1068, 271.3), (1071, 276.5), (1073.4, 281.7), (1075.4, 287), (1077, 293), (1078, 300), (1078, 400)], 0.12)
+add_line([(1075, 724), (1080, 1040)], 0.12)                               # south leg divider, to the gore's tip
 # One solid line runs from the road north of the zmeyka, down the left road
 # (between its two lanes) and along the bottom road, with rounded corners.
 add_line([(938, 621), (186, 621)] + arc_px(186, 701, 80, 80, 270, 180) +
@@ -1220,7 +1245,8 @@ add_line([(1226, 617), (1975, 617)] + arc_px(1975, 682, 65, 65, 270, 360) +
 HATCH_POLYS = []
 
 
-def hatch(poly_px, spacing_m=1.4, angle_deg=45, width=0.3):
+def hatch(poly_px, spacing_m=1.4, angle_deg=45, width=0.3, outline=None):
+    """Stripes over a polygon and its outline: closed, or the given open line."""
     poly = Polygon(poly_px)
     HATCH_POLYS.append(poly)
     minx, miny, maxx, maxy = poly.bounds
@@ -1237,13 +1263,15 @@ def hatch(poly_px, spacing_m=1.4, angle_deg=45, width=0.3):
             if g.length > 3:
                 add_line(list(g.coords), width)
         k += spacing_m * S
-    add_line(list(poly.exterior.coords), 0.15)
+    add_line(outline or list(poly.exterior.coords), 0.15)
 
 
 # West gore between the two curved lane lines (left road / zmeyka road).
-hatch([(62, 501), (75, 512), (88, 521), (100, 527), (125, 535), (150, 541), (175, 545), (200, 547), (214, 549),
-       (212, 567), (214, 585), (195, 586), (180, 587), (150, 590), (122, 595), (100, 602), (88, 609), (75, 622),
-       (62, 640)], 1.4, -45)
+# Open towards the island: its two sides run on into the island's edge lines.
+_GORE_N = [(62, 501), (75, 512), (88, 521), (100, 527), (125, 535), (150, 541), (175, 545), (200, 547), (214, 548)]
+_GORE_S = [(214, 585), (195, 586), (180, 587), (150, 590), (122, 595), (100, 602), (88, 609), (75, 622), (62, 640)]
+hatch(_GORE_N + [(210, 567)] + _GORE_S, 1.4, -45,
+      outline=[(236, 585.2)] + _GORE_S + _GORE_N + [(236, 547.7)])
 # East end of the parallel-parking road: full lane width, next to the island.
 hatch([(2033, 403), (2089, 403), (2089, 534), (2033, 534)], 0.9, 16)
 # Bottom road: the south-leg divider splits into two curved lines.
@@ -1265,8 +1293,9 @@ for k in range(8):
     d = (ax + BAY_SIDE_PX[0], ay + BAY_SIDE_PX[1])
     add_line([a, b, c, d, a, b], 0.12)
 
-# Arrows: (x, y px, heading, kind). kind: S, L, R, SL, SR. Positions and kinds are
-# the scheme's, and the exam route obeys every one of them.
+# Arrows: (x, y px, heading, kind[, turn]). kind: S, L, R, SL, SR; heading: N, W, S, E
+# or a yaw in degrees; turn: how far the arrow bends (90 deg unless given).
+# Positions and kinds are the scheme's, and the exam route obeys every one of them.
 ARROWS = [
     (1258, 115, "W", "S"), (1258, 156, "W", "S"),
     (238, 115, "W", "L"), (238, 156, "W", "L"),
@@ -1276,8 +1305,11 @@ ARROWS = [
     (1049, 466, "S", "S"),
     (1200, 351, "E", "S"), (1616, 351, "E", "S"), (1201, 390, "E", "SR"), (1616, 390, "E", "S"),
     (1532, 553, "W", "SR"), (1536, 598, "W", "S"),
+    (1790, 553, "W", "SR"), (1790, 600, "W", "S"), (1995, 553, "W", "SR"), (2005, 600, "W", "S"),
     (1278, 596, "W", "R"),
     (1294, 638, "E", "SR"), (1746, 638, "E", "SR"),
+    (1925, 660, "E", "R"),
+    (304, 693, -39, "R", 51), (688, 676, -37.5, "R", 52.5),  # zmeyka exits, slantwise to the right
     (876, 640, "E", "S"),
     (730, 1068, "W", "R"), (967, 1064, "W", "SR"),
     (1205, 1064, "W", "R"),
@@ -1288,10 +1320,14 @@ ARROWS = [
     (1050, 966, "S", "R"),
     (82, 1058, "S", "L"),
 ]
-arrows = [{"pos": w(x, y), "yaw": HEAD[h], "kind": k} for x, y, h, k in ARROWS]
+arrows = [{"pos": w(x, y), "yaw": HEAD.get(h, h), "kind": k, **({"turn": t[0]} if t else {})}
+          for x, y, h, k, *t in ARROWS]
 
-# Railway rails (drawn as geometry in the game) across the left road.
-railway = {"rails": [line((44, 965), (168, 965)), line((44, 987), (168, 987))], "gauge": 1.52}
+# Railway across the left road, as on the scheme: one track, i.e. two rails (drawn as
+# geometry in the game) on seven sleepers, from the fence line to the east kerb.
+railway = {"rails": [line((FENCE_PX[0], 965), (168, 965)), line((FENCE_PX[0], 987), (168, 987))],
+           "sleepers": [line((x, 957), (x, 995)) for x in (58.3, 74.6, 90.9, 107.2, 123.5, 139.8, 156.1)],
+           "sleeper_width": 0.43}
 
 # ----------------------------------------------------------------------------- estakada
 # Deck spans the top road between x=946 (foot) and x=355 (foot), crest ~x=695.
@@ -1325,7 +1361,7 @@ def sign(code, x, y, heading, plates=(), height=2.1, size=0.7):
 
 
 # Top road (westbound): the right-hand side is the north fence line.
-sign("3.24-20", 1425, 84, "W")                    # start: 20 km/h zone
+sign("3.24-20", 1425, 84, "W", plates=("start",))  # start: 20 km/h zone
 sign("4.1.1", 1263, 84, "W")                      # start: straight on
 sign("5.16.1", 1150, 84, "W")                     # pedestrian crossing
 sign("2.5", 1176, 84, "W")
@@ -1338,6 +1374,7 @@ sign("1.13", 616, 91.5, "W")                      # steep descent
 # Left road, southbound: trucks (plate 7.4.1) turn left into the first 90°
 # corridor, cars (7.4.3) go on and turn left into the second one.
 sign("4.1.3", 38, 358, "S", plates=("7.4.1",))
+sign("4.1.1", 14, 358, "S", plates=("7.4.3",))
 sign("4.1.3", 38, 432, "S", plates=("7.4.3",))
 sign("1.12.2", 224, 482, "E")                     # 90° corridor (upper): first turn left
 sign("1.12.2", 523, 564, "E")                     # 90° corridor (lower): first turn left
@@ -1393,13 +1430,13 @@ sign("5.15", 1490, 520, "W", plates=("7.6.1", "7.4.3"))
 sign("4.1.3", 2110, 554, "N")                     # right road: left onto the parking road
 sign("1.3.1", 38, 900, "S")                       # railway (St Andrew's cross)
 sign("2.5", 38, 925, "S")
-sign("1.2", 38, 760, "S")
+sign("1.2", 38, 790, "S")
 sign("4.1.3", 36, 1069, "S")                      # left road: left onto the bottom road
 sign("3.24-40", 418, 1150, "E")                   # acceleration section
 sign("4.7-20", 430, 1150, "E", height=1.35)
 sign("3.24-20", 1325, 1150, "E")
 sign("4.1.3", 2004, 1150, "E")                    # bottom road: left up the right road
-sign("4.2.1", 1142, 474, "S")                     # on the nose of the finish-road island
+sign("finish", 1862, 424, "E")                    # the plate beside the FINISH line
 
 # Mandatory-direction signs before the junction turns of the exam route that
 # the scheme's own signs above leave uncovered (heading = the traffic they are
@@ -1407,14 +1444,14 @@ sign("4.2.1", 1142, 474, "S")                     # on the nose of the finish-ro
 sign("4.1.2", 1995, 1010, "S")                    # right road -> inner bottom lane (right)
 sign("4.1.2", 900, 1040, "W")                     # inner bottom lane -> zmeyka B (right)
 sign("4.1.1", 880, 672, "E")                      # intersection, west approach: straight (pass 2)
-sign("4.1.2", 1015, 1040, "S")                    # south leg -> inner bottom lane (right)
-sign("4.1.2", 1180, 520, "W")                     # intersection, east approach: right (pass 4)
+sign("4.1.2", 1005, 963, "S")                     # south leg -> inner bottom lane (right)
+sign("4.1.2", 1240, 518, "W")                     # intersection, east approach: right (pass 4)
 
 LIGHTS = [
     {"id": "N", "pos": w(998, 500), "yaw": HEAD["S"], "group": "NS"},
     {"id": "S", "pos": w(1148, 736), "yaw": HEAD["N"], "group": "NS"},
     {"id": "W", "pos": w(918, 676), "yaw": HEAD["E"], "group": "EW"},
-    {"id": "E", "pos": w(1206, 520), "yaw": HEAD["W"], "group": "EW"},
+    {"id": "E", "pos": w(1205, 557), "yaw": HEAD["W"], "group": "EW"},
 ]
 
 # Lamp posts where the scheme shows them (the pole foot, next to the fence; the
@@ -1473,11 +1510,17 @@ import zlib  # noqa: E402
 if not TRUCK:
     (GRID_DIR / "surface.bin").write_bytes(zlib.compress(surface.tobytes(), 9))
 
-# Distance (cm, clamped 255) from every cell to the nearest island (kerb face):
-# the control lines are painted 0.35 m off the kerbs.
-dist = cv2.distanceTransform((1 - island_mask).astype(np.uint8), cv2.DIST_L2, 5) * GRID_CELL * 100.0
+# Distance (cm, clamped 255) from every cell's centre to the nearest island (kerb
+# face): the control lines are painted 0.35 m off the kerbs. Measured on the
+# outlines themselves; the raster (up to 0.15 m off) only picks the cells near one.
+dist = np.full((gh, gw), 255.0)
+_near = cv2.distanceTransform(1 - island_mask, cv2.DIST_L2, 5) * GRID_CELL < 2.8
+_iz, _ix = np.nonzero(_near)
+_centres = shapely.points(gx0 + (_ix + 0.5) * GRID_CELL, gz0 + (_iz + 0.5) * GRID_CELL)
+dist[_near] = shapely.distance(_centres, unary_union([Polygon(i).buffer(0) for i in islands_w])) * 100.0
 if not TRUCK:
-    (GRID_DIR / "edge_distance.bin").write_bytes(zlib.compress(np.clip(dist, 0, 255).astype(np.uint8).tobytes(), 9))
+    (GRID_DIR / "edge_distance.bin").write_bytes(
+        zlib.compress(np.clip(np.rint(dist), 0, 255).astype(np.uint8).tobytes(), 9))
 
 # ----------------------------------------------------------------------------- output
 route_w = [w(x, y) for x, y in ROUTE_PX]

@@ -104,11 +104,12 @@ static func make(code: String, height: float, size: float, plates: Array) -> Nod
 
 	var y := height
 	y = _add_plate(root, code, size, y) - 0.04
-	# Supplementary plates (7.x) stack under the sign they belong to; another
-	# code in the list is a second sign on the same pole, with its own plates.
+	# Supplementary plates (7.x, and the lettered "start" / "finish") stack under
+	# the sign they belong to; another code in the list is a second sign on the
+	# same pole, with its own plates.
 	for p in plates:
 		var c := str(p)
-		if c.begins_with("7."):
+		if c.begins_with("7.") or not c[0].is_valid_int():
 			y = _add_plate(root, c, size, y - 0.02, true) - 0.04
 		else:
 			y = _add_plate(root, c, size, y - 0.06 - size * 0.5) - 0.04
