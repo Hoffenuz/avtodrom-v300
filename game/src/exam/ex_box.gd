@@ -12,9 +12,10 @@ extends Exercise
 enum Phase { ENTER, IN_BAY, LEAVING }
 
 const TYRE_HALF := 0.0925 # half the tyre's footprint
-const STABLE_STOP := 0.8
 
 var phase: Phase = Phase.ENTER
+## What counts as standing still (shared with the other exercises).
+var watch := StopWatch.new()
 var bay := PackedVector2Array()
 var fix_line: Dictionary
 var fix_touch := 0.0
@@ -61,12 +62,13 @@ func _in_bay(p: CarProbe) -> bool:
 	return Geometry2D.is_point_in_polygon(p.rear, bay) and p.heading_error_deg(float(def["bay_heading"])) < 35.0
 
 
-func _tick(_dt: float, p: CarProbe) -> void:
+func _tick(dt: float, p: CarProbe) -> void:
+	watch.update(dt, p)
 	if phase != Phase.LEAVING:
 		_check_limit(p)
 	match phase:
 		Phase.ENTER:
-			if _in_bay(p) and (p.reversing or p.stopped_time > STABLE_STOP):
+			if _in_bay(p) and (p.reversing or watch.standing):
 				set_hint("hint.box_fix")
 				# Reversed into the bay: the exercise is performed; where the
 				# wheels stood is judged (№17), never "not performed" (№27).
@@ -77,7 +79,7 @@ func _tick(_dt: float, p: CarProbe) -> void:
 			else:
 				set_hint("hint.box_enter")
 		Phase.IN_BAY:
-			if _in_bay(p) and p.stopped_time > STABLE_STOP:
+			if _in_bay(p) and watch.standing:
 				last_ok = _rear_wheels_on_band(p)
 				set_hint("hint.box_leave" if last_ok else "hint.box_fix")
 				if last_ok and not limit_hit:

@@ -9,7 +9,7 @@ class_name ShaderWarmup
 ## small quad per distinct material is drawn in front of its camera, one more
 ## each frame, under the same sun and sky, so the frame where the scene shows
 ## has nothing left to build. Once the shaders are cached (the browser and
-## Godot keep them), each step takes a frame.
+## Godot keep them), steps go several to a frame.
 ##
 ## Two things the quads cannot cover are handled after them:
 ## - materials nothing holds yet (a traffic light's lit lenses, a lamp's lit
@@ -27,6 +27,11 @@ const OVERHEAD_SIZE := 520.0
 ## The surroundings' far ring of city blocks is one mesh hundreds of metres
 ## across; it is drawn anyway (always in view from the site).
 const BOUNDS_MAX_SIDE := 320.0
+## A step this fast built nothing new (the shaders came from the cache): the
+## next one takes twice as many quads or parts, up to BATCH_MAX. One slow
+## step goes back to one per frame.
+const FAST_STEP_MS := 45
+const BATCH_MAX := 8
 ## Scripted groups whose children may still be shown one by one.
 const OPEN_GROUPS := ["CourseBuilder", "Surroundings"]
 
@@ -55,7 +60,8 @@ static func hide_3d(tree: SceneTree) -> void:
 ## progress(done, total) runs before each step.
 static func warm(scene: Node, progress: Callable) -> void:
 	var tree := scene.get_tree()
-	var cam := tree.root.get_camera_3d()
+	# A scene may draw its 3D elsewhere (the menu's car, in a viewport of its own).
+	var cam: Camera3D = scene.call("warmup_camera") if scene.has_method("warmup_camera") 			else tree.root.get_camera_3d()
 	if cam == null:
 		tree.root.disable_3d = false
 		return
@@ -71,6 +77,7 @@ static func warm(scene: Node, progress: Callable) -> void:
 	for vp in subviews:
 		vp.disable_3d = true # mirrors: they show the same materials
 	tree.root.disable_3d = false
+	cam.get_viewport().disable_3d = false
 	var found := {}
 	# Two frames: the car's lamps alternate between their lit looks (lamp_prewarm).
 	_collect(scene, found)
@@ -91,8 +98,9 @@ static func warm(scene: Node, progress: Callable) -> void:
 	var parts: Array[Node3D] = []
 	_parts(scene, parts, 0)
 	var total := keys.size() + parts.size() + 1
+	var batch := 1
+	var in_batch := 0
 	for i in keys.size():
-		progress.call(i, total)
 		var e: Array = found[keys[i]]
 		var gi: GeometryInstance3D
 		var mm_flags := int(e[1])
@@ -118,12 +126,24 @@ static func warm(scene: Node, progress: Callable) -> void:
 		# step; otherwise the frame that shows the scene built them all at once.
 		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		gi.position = Vector3((i % 5 - 2) * 0.25, (i / 5 % 3 - 1) * 0.25, -2.0)
+		# A camera with an offset (the menu's, shifted so the car clears the
+		# buttons) looks past its own axis: on the axis the quads were out of
+		# view, nothing compiled, and the first menu frame took 4 s on a phone.
+		holder.position = Vector3(cam.h_offset, cam.v_offset, 0.0)
+		if cam.projection == Camera3D.PROJECTION_FRUSTUM: # a lens shift: where its view's middle is at 2 m
+			holder.position += Vector3(cam.frustum_offset.x, cam.frustum_offset.y, 0.0) * (2.0 / cam.near)
 		holder.add_child(gi)
+		in_batch += 1
+		if in_batch < batch and i < keys.size() - 1:
+			continue
+		progress.call(i, total)
+		in_batch = 0
 		var ts := Time.get_ticks_msec()
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(cam):
 			return # the scene went away meanwhile
 		var took := Time.get_ticks_msec() - ts
+		batch = mini(batch * 2, BATCH_MAX) if took < FAST_STEP_MS else 1
 		if took > 250: # the slow ones, for the log (which materials cost the first visit)
 			print("WARM step %d %d ms %s @%s" % [i, took, _describe(e[0]), e[2]])
 	holder.queue_free()
@@ -137,17 +157,27 @@ static func warm(scene: Node, progress: Callable) -> void:
 	var overhead := _overhead_camera(scene, parts, mask)
 	if overhead:
 		overhead.current = true
+	# The mirror's programs (another sun) are built with the parts, step by
+	# step: in one frame of their own they took 2.6 s on a weak phone.
+	var mirror := _mirror_begin(subviews, overhead) if overhead else []
+	batch = 1 # the parts build what the quads did not: start again from one
 	for i in parts.size():
-		progress.call(keys.size() + i, total)
 		if is_instance_valid(parts[i]):
 			parts[i].visible = true
+		in_batch += 1
+		if in_batch < batch and i < parts.size() - 1:
+			continue
+		progress.call(keys.size() + i, total)
+		in_batch = 0
 		var ts := Time.get_ticks_msec()
 		await RenderingServer.frame_post_draw
 		if not is_instance_valid(cam):
 			return
 		var took := Time.get_ticks_msec() - ts
+		batch = mini(batch * 2, BATCH_MAX) if took < FAST_STEP_MS else 1
 		if took > 250:
 			print("WARM part %s %d ms" % [parts[i].name if is_instance_valid(parts[i]) else "?", took])
+	_mirror_end(mirror)
 	# One frame from the real camera before the page lifts.
 	if overhead:
 		cam.current = true
@@ -164,6 +194,44 @@ static func warm(scene: Node, progress: Callable) -> void:
 		if is_instance_valid(vp):
 			vp.disable_3d = false
 	print("WARM %d shaders in %d ms" % [keys.size(), Time.get_ticks_msec() - t0])
+
+
+## A mirror (MirrorViews) sees the scene by a shadowless copy of the sun: to
+## OpenGL another program of every material, built at the first reverse gear
+## (0.75 s on a phone). The first mirror looks through the overhead camera
+## while the parts come in; the other is alike. Returns what to put back.
+static func _mirror_begin(subviews: Array[SubViewport], overhead: Camera3D) -> Array:
+	for vp in subviews:
+		if not is_instance_valid(vp):
+			continue
+		for c in vp.get_children():
+			if c is Camera3D:
+				var mcam: Camera3D = c
+				var saved := [vp, mcam, vp.render_target_update_mode, mcam.projection, mcam.size,
+						mcam.near, mcam.far, mcam.transform]
+				mcam.projection = overhead.projection
+				mcam.size = overhead.size
+				mcam.near = overhead.near
+				mcam.far = overhead.far
+				mcam.global_transform = overhead.global_transform
+				vp.disable_3d = false
+				vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+				return saved
+	return []
+
+
+static func _mirror_end(saved: Array) -> void:
+	if saved.is_empty() or not is_instance_valid(saved[0]) or not is_instance_valid(saved[1]):
+		return
+	var vp: SubViewport = saved[0]
+	var mcam: Camera3D = saved[1]
+	vp.render_target_update_mode = saved[2]
+	vp.disable_3d = true # back on with the others when the page lifts
+	mcam.projection = saved[3]
+	mcam.size = saved[4]
+	mcam.near = saved[5]
+	mcam.far = saved[6]
+	mcam.transform = saved[7]
 
 
 ## An orthographic camera over the middle of the scene's visible parts,

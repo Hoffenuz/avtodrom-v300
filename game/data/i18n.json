@@ -115,8 +115,8 @@
   "ru": "Приложение для компьютера"
  },
  "app.why": {
-  "uz_latn": "Ilovani yuklab olsangiz har safar yuklanishni kutmaysiz: grafika yuqoriroq, qotishlar va ovoz uzilishlari bo‘lmaydi, internetsiz ham ishlaydi.",
-  "uz_cyrl": "Иловани юклаб олсангиз ҳар сафар юкланишни кутмайсиз: графика юқорироқ, қотишлар ва овоз узилишлари бўлмайди, интернетсиз ҳам ишлайди.",
+  "uz_latn": "Ilovani yuklab olsangiz, har safar yuklanishni kutmaysiz: grafika yuqoriroq, qotishlar va ovoz uzilishlari bo‘lmaydi, internetsiz ham ishlaydi.",
+  "uz_cyrl": "Иловани юклаб олсангиз, ҳар сафар юкланишни кутмайсиз: графика юқорироқ, қотишлар ва овоз узилишлари бўлмайди, интернетсиз ҳам ишлайди.",
   "ru": "Скачайте приложение — не нужно ждать загрузки: графика выше, без подвисаний и прерывания звука, работает без интернета."
  },
  "app.download": {
@@ -143,6 +143,61 @@
   "uz_latn": "Yaxshi",
   "uz_cyrl": "Яхши",
   "ru": "Хорошо"
+ },
+ "rate.title": {
+  "uz_latn": "Ilova yoqdimi?",
+  "uz_cyrl": "Илова ёқдими?",
+  "ru": "Нравится приложение?"
+ },
+ "rate.text": {
+  "uz_latn": "Yulduzcha qoldirsangiz, Avtodromni boshqa haydovchilar ham topadi — bu bir daqiqa oladi.",
+  "uz_cyrl": "Юлдузча қолдирсангиз, Автодромни бошқа ҳайдовчилар ҳам топади — бу бир дақиқа олади.",
+  "ru": "Оставьте оценку — так Автодром найдут и другие водители. Это займёт минуту."
+ },
+ "rate.go": {
+  "uz_latn": "Yulduzcha qoldirish",
+  "uz_cyrl": "Юлдузча қолдириш",
+  "ru": "Поставить оценку"
+ },
+ "rate.later": {
+  "uz_latn": "Hozir emas",
+  "uz_cyrl": "Ҳозир эмас",
+  "ru": "Не сейчас"
+ },
+ "upd.title": {
+  "uz_latn": "Yangi versiya chiqdi",
+  "uz_cyrl": "Янги версия чиқди",
+  "ru": "Вышла новая версия"
+ },
+ "upd.text": {
+  "uz_latn": "Yangi versiyada xatolar tuzatilgan va ilova tezroq ishlaydi. Yangilab olishni tavsiya qilamiz.",
+  "uz_cyrl": "Янги версияда хатолар тузатилган ва илова тезроқ ишлайди. Янгилаб олишни тавсия қиламиз.",
+  "ru": "В новой версии исправлены ошибки и приложение работает быстрее. Рекомендуем обновить."
+ },
+ "upd.versions": {
+  "uz_latn": "Sizda {0} · yangi {1}",
+  "uz_cyrl": "Сизда {0} · янги {1}",
+  "ru": "У вас {0} · новая {1}"
+ },
+ "upd.now": {
+  "uz_latn": "Yangilash",
+  "uz_cyrl": "Янгилаш",
+  "ru": "Обновить"
+ },
+ "upd.later": {
+  "uz_latn": "Keyinroq",
+  "uz_cyrl": "Кейинроқ",
+  "ru": "Позже"
+ },
+ "set.rate": {
+  "uz_latn": "Ilovani baholash",
+  "uz_cyrl": "Иловани баҳолаш",
+  "ru": "Оценить приложение"
+ },
+ "set.rate_desc": {
+  "uz_latn": "Google Play’da yulduzcha qoldirish",
+  "uz_cyrl": "Google Play’да юлдузча қолдириш",
+  "ru": "Оставить оценку в Google Play"
  },
  "load.shaders": {
   "uz_latn": "Grafika tayyorlanmoqda…",
@@ -370,9 +425,9 @@
   "ru": "Время: {0} мин"
  },
  "exam.rule_hints": {
-  "uz_latn": "Ko‘rsatmalar yo‘q — belgilarga amal qiling",
-  "uz_cyrl": "Кўрсатмалар йўқ — белгиларга амал қилинг",
-  "ru": "Без подсказок — следуйте знакам"
+  "uz_latn": "Belgilar va chiziqlarga amal qiling",
+  "uz_cyrl": "Белгилар ва чизиқларга амал қилинг",
+  "ru": "Следуйте знакам и разметке"
  },
  "set.title": {
   "uz_latn": "Sozlamalar",
@@ -445,9 +500,9 @@
   "ru": "Отпущенный руль возвращается в центр"
  },
  "set.wheel_scale": {
-  "uz_latn": "Rul va strelkalar kattaligi",
-  "uz_cyrl": "Рул ва стрелкалар катталиги",
-  "ru": "Размер руля и поворотников"
+  "uz_latn": "Rul va burilish tugmalari kattaligi",
+  "uz_cyrl": "Рул ва бурилиш тугмалари катталиги",
+  "ru": "Размер руля и кнопок поворотников"
  },
  "set.wheel_group_desc": {
   "uz_latn": "Rul va uning ustidagi burilish tugmalari birga o‘zgaradi",
@@ -601,12 +656,12 @@
  },
  "keys.gas": {
   "uz_latn": "Gaz. Bosib tursangiz pedal asta-sekin oxirigacha bosiladi, qisqa bosish — yengil gaz",
-  "uz_cyrl": "Газ. Босиб турсангиз педаль аста-секин охиригача босилади, қисқа босиш — енгил газ",
+  "uz_cyrl": "Газ. Босиб турсангиз педал аста-секин охиригача босилади, қисқа босиш — енгил газ",
   "ru": "Газ. Удерживайте — педаль плавно дожимается, короткое нажатие — лёгкий газ"
  },
  "keys.brake": {
   "uz_latn": "Tormoz. Qo‘yib yuborsangiz pedal qaytadi",
-  "uz_cyrl": "Тормоз. Қўйиб юборсангиз педаль қайтади",
+  "uz_cyrl": "Тормоз. Қўйиб юборсангиз педал қайтади",
   "ru": "Тормоз. Отпустите — педаль вернётся"
  },
  "keys.steer": {
@@ -615,8 +670,8 @@
   "ru": "Руль влево / вправо. Отпустите — руль вернётся прямо"
  },
  "keys.clutch": {
-  "uz_latn": "Mufta. Bosib turing, qo‘yib yuborganda sekin chiqadi (avtomat muftada kerak emas)",
-  "uz_cyrl": "Муфта. Босиб туринг, қўйиб юборганда секин чиқади (автомат муфтада керак эмас)",
+  "uz_latn": "Mufta. Bosib turing, qo‘yib yuborganda sekin chiqadi (avtomatik muftada kerak emas)",
+  "uz_cyrl": "Муфта. Босиб туринг, қўйиб юборганда секин чиқади (автоматик муфтада керак эмас)",
   "ru": "Сцепление. Удерживайте, отпускается плавно (с автосцеплением не нужно)"
  },
  "keys.handbrake": {
@@ -650,9 +705,9 @@
   "ru": "На автомате: P паркинг, R назад, N нейтраль, G движение (D)"
  },
  "keys.ignition": {
-  "uz_latn": "Kalit. Bir bosish — o‘tni yoqish / o‘chirish, bosib turish — dvigatelni o‘t oldirish",
-  "uz_cyrl": "Калит. Бир босиш — ўтни ёқиш / ўчириш, босиб туриш — двигателни ўт олдириш",
-  "ru": "Ключ. Нажатие — зажигание вкл. / выкл., удержание — запуск двигателя"
+  "uz_latn": "Kalit. Bir bosish — dvigatelni o‘t oldirish / o‘chirish",
+  "uz_cyrl": "Калит. Бир босиш — двигателни ўт олдириш / ўчириш",
+  "ru": "Ключ. Одно нажатие — запуск / выключение двигателя"
  },
  "keys.belt": {
   "uz_latn": "Xavfsizlik kamari",
@@ -827,7 +882,7 @@
  "hud.clutch_to_start": {
   "uz_latn": "Muftani bosing yoki N qo‘ying",
   "uz_cyrl": "Муфтани босинг ёки N қўйинг",
-  "ru": "Сцепление или N"
+  "ru": "Выжмите сцепление или включите N"
  },
  "hud.turn_left": {
   "uz_latn": "Chapga",
@@ -863,6 +918,86 @@
   "uz_latn": "NAMUNA",
   "uz_cyrl": "НАМУНА",
   "ru": "ОБРАЗЕЦ"
+ },
+ "hud.handbrake_on": {
+  "uz_latn": "Avval qo‘l tormozini tushiring",
+  "uz_cyrl": "Аввал қўл тормозини туширинг",
+  "ru": "Сначала опустите ручник"
+ },
+ "guide.title": {
+  "uz_latn": "Yo‘lga chiqish",
+  "uz_cyrl": "Йўлга чиқиш",
+  "ru": "Как тронуться"
+ },
+ "guide.belt": {
+  "uz_latn": "Kamarni taqing",
+  "uz_cyrl": "Камарни тақинг",
+  "ru": "Пристегните ремень"
+ },
+ "guide.engine": {
+  "uz_latn": "Kalitni bosib, dvigatelni yoqing",
+  "uz_cyrl": "Калитни босиб, двигателни ёқинг",
+  "ru": "Нажмите ключ — запустите двигатель"
+ },
+ "guide.signal": {
+  "uz_latn": "Chap burilish chirog‘ini yoqing",
+  "uz_cyrl": "Чап бурилиш чироғини ёқинг",
+  "ru": "Включите левый поворотник"
+ },
+ "guide.wait": {
+  "uz_latn": "START signalini kuting",
+  "uz_cyrl": "СТАРТ сигналини кутинг",
+  "ru": "Ждите сигнала СТАРТ"
+ },
+ "guide.gear": {
+  "uz_latn": "1-uzatmani qo‘ying",
+  "uz_cyrl": "1-узатмани қўйинг",
+  "ru": "Включите 1-ю передачу"
+ },
+ "guide.gear_clutch": {
+  "uz_latn": "Muftani bosib, 1-uzatmani qo‘ying",
+  "uz_cyrl": "Муфтани босиб, 1-узатмани қўйинг",
+  "ru": "Выжмите сцепление и включите 1-ю"
+ },
+ "guide.gear_auto": {
+  "uz_latn": "D holatini tanlang",
+  "uz_cyrl": "D ҳолатини танланг",
+  "ru": "Выберите D"
+ },
+ "guide.handbrake": {
+  "uz_latn": "Qo‘l tormozini tushiring",
+  "uz_cyrl": "Қўл тормозини туширинг",
+  "ru": "Опустите ручник"
+ },
+ "guide.go": {
+  "uz_latn": "Gazni sekin bosing",
+  "uz_cyrl": "Газни секин босинг",
+  "ru": "Плавно нажмите газ"
+ },
+ "guide.go_clutch": {
+  "uz_latn": "Muftani sekin qo‘yib, gaz bering",
+  "uz_cyrl": "Муфтани секин қўйиб, газ беринг",
+  "ru": "Плавно отпустите сцепление и добавьте газ"
+ },
+ "guide.done": {
+  "uz_latn": "Barakalla, yo‘lga chiqdingiz!",
+  "uz_cyrl": "Баракалла, йўлга чиқдингиз!",
+  "ru": "Отлично, вы тронулись!"
+ },
+ "guide.skip": {
+  "uz_latn": "O‘tkazib yuborish",
+  "uz_cyrl": "Ўтказиб юбориш",
+  "ru": "Пропустить"
+ },
+ "set.start_guide": {
+  "uz_latn": "Yo‘lga chiqish qo‘llanmasi",
+  "uz_cyrl": "Йўлга чиқиш қўлланмаси",
+  "ru": "Подсказки, как тронуться"
+ },
+ "set.start_guide_desc": {
+  "uz_latn": "Yangi boshlovchilar uchun: harakatni boshlashdagi har bir qadam ko‘rsatiladi",
+  "uz_cyrl": "Янги бошловчилар учун: ҳаракатни бошлашдаги ҳар бир қадам кўрсатилади",
+  "ru": "Для начинающих: показывает каждый шаг перед началом движения"
  },
  "prep.belt": {
   "uz_latn": "Kamar",
@@ -918,6 +1053,11 @@
   "uz_latn": "«{0}» bajarildi",
   "uz_cyrl": "«{0}» бажарилди",
   "ru": "«{0}» выполнено"
+ },
+ "hint.stop_closer": {
+  "uz_latn": "Chiziqqa yaqinroq to‘xtang",
+  "uz_cyrl": "Чизиққа яқинроқ тўхтанг",
+  "ru": "Остановитесь ближе к линии"
  },
  "hint.wait3": {
   "uz_latn": "Kuting: {0} s",
@@ -1015,9 +1155,9 @@
   "ru": "Выезжайте с места"
  },
  "hint.emergency_ready": {
-  "uz_latn": "Ishora yonsa — 2 s da to‘xtang",
-  "uz_cyrl": "Ишора ёнса — 2 с да тўхтанг",
-  "ru": "По сигналу — стоп за 2 с"
+  "uz_latn": "Ishora yonsa, 2 soniyada to‘xtang",
+  "uz_cyrl": "Ишора ёнса, 2 сонияда тўхтанг",
+  "ru": "По сигналу — стоп за 2 секунды"
  },
  "hint.emergency_stop": {
   "uz_latn": "TO‘XTANG!",
@@ -1055,8 +1195,8 @@
   "ru": "Снизьте до 20 км/ч"
  },
  "hint.finish_signal": {
-  "uz_latn": "O‘ng chiroq bilan FINISHga",
-  "uz_cyrl": "Ўнг чироқ билан ФИНИШга",
+  "uz_latn": "O‘ng chiroq bilan FINISHga boring",
+  "uz_cyrl": "Ўнг чироқ билан ФИНИШга боринг",
   "ru": "К ФИНИШУ с правым поворотником"
  },
  "hint.finish_stop": {
@@ -1205,9 +1345,9 @@
   "ru": "Меню"
  },
  "res.exercises": {
-  "uz_latn": "Mashqlar",
-  "uz_cyrl": "Машқлар",
-  "ru": "Упражнения"
+  "uz_latn": "Bajarilmagan mashqlar",
+  "uz_cyrl": "Бажарилмаган машқлар",
+  "ru": "Невыполненные упражнения"
  },
  "pen.1": {
   "uz_latn": "Kamar taqilmagan",
@@ -1480,9 +1620,9 @@
   "ru": "Безопасный режим графики"
  },
  "safe.opengl": {
-  "uz_latn": "Oldingi safar ilova yuklanishda qotib qoldi. Grafika OpenGL (moslik) rejimiga o‘tkazildi va sifat pasaytirildi. Sozlamalar → Grafika’da qaytarish mumkin.",
-  "uz_cyrl": "Олдинги сафар илова юкланишда қотиб қолди. Графика OpenGL (мослик) режимига ўтказилди ва сифат пасайтирилди. Созламалар → Графика’да қайтариш мумкин.",
-  "ru": "В прошлый раз приложение зависло при загрузке. Графика переключена на OpenGL (совместимость), качество снижено. Вернуть можно в Настройки → Графика."
+  "uz_latn": "Oldingi safar ilova yuklanishda qotib qoldi. Grafika OpenGL (moslik) rejimiga o‘tkazildi va sifat pasaytirildi. Buni Sozlamalar → Grafika bo‘limida qaytarish mumkin.",
+  "uz_cyrl": "Олдинги сафар илова юкланишда қотиб қолди. Графика OpenGL (мослик) режимига ўтказилди ва сифат пасайтирилди. Буни Созламалар → Графика бўлимида қайтариш мумкин.",
+  "ru": "В прошлый раз приложение зависло при загрузке. Графика переключена на OpenGL (совместимость), качество снижено. Вернуть можно в разделе Настройки → Графика."
  },
  "safe.low": {
   "uz_latn": "Oldingi safar ilova yuklanishda qotib qoldi. Grafika sifati eng past darajaga tushirildi. Muammo takrorlansa, jurnalni nusxalab ishlab chiquvchiga yuboring.",
@@ -1490,9 +1630,9 @@
   "ru": "В прошлый раз приложение зависло при загрузке. Качество графики снижено до минимума. Если повторится, скопируйте журнал и отправьте разработчику."
  },
  "safe.auto": {
-  "uz_latn": "Yuklash vaqtida grafika drayveri javob bermay qoldi. O‘yin o‘zi OpenGL (moslik) rejimiga o‘tdi, sifatni pasaytirdi va qayta ishga tushdi. Sozlamalar → Grafika’da qaytarish mumkin.",
-  "uz_cyrl": "Юклаш вақтида графика драйвери жавоб бермай қолди. Ўйин ўзи OpenGL (мослик) режимига ўтди, сифатни пасайтирди ва қайта ишга тушди. Созламалар → Графика’да қайтариш мумкин.",
-  "ru": "Во время загрузки графический драйвер перестал отвечать. Игра сама переключилась на OpenGL (совместимость), снизила качество и перезапустилась. Вернуть можно в Настройки → Графика."
+  "uz_latn": "Yuklash vaqtida grafika drayveri javob bermay qoldi. O‘yin o‘zi OpenGL (moslik) rejimiga o‘tdi, sifatni pasaytirdi va qayta ishga tushdi. Buni Sozlamalar → Grafika bo‘limida qaytarish mumkin.",
+  "uz_cyrl": "Юклаш вақтида графика драйвери жавоб бермай қолди. Ўйин ўзи OpenGL (мослик) режимига ўтди, сифатни пасайтирди ва қайта ишга тушди. Буни Созламалар → Графика бўлимида қайтариш мумкин.",
+  "ru": "Во время загрузки графический драйвер перестал отвечать. Игра сама переключилась на OpenGL (совместимость), снизила качество и перезапустилась. Вернуть можно в разделе Настройки → Графика."
  },
  "safe.reopen": {
   "uz_latn": "Yopish va qayta ochish",

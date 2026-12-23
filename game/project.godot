@@ -10,7 +10,7 @@ config/name="AvtoSmart Avtodrom"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Avtodrom"
 config/description="AvtoSmart Avtodrom — haydovchilik amaliy imtihoni simulyatori"
-config/version="1.0.15"
+config/version="1.0.25"
 ; Written by the game (Settings -> Graphics mode, or after a load that hung):
 ; switches the renderer to OpenGL on the next start, on every platform.
 config/project_settings_override="user://graphics_override.cfg"
@@ -40,6 +40,7 @@ Loc="*res://src/autoload/loc.gd"
 Loading="*res://src/autoload/loading_screen.gd"
 Session="*res://src/autoload/session.gd"
 DebugShots="*res://src/autoload/debug_shots.gd"
+Prompts="*res://src/autoload/app_prompts.gd"
 
 [debug]
 
@@ -81,6 +82,8 @@ common/physics_interpolation=true
 
 [rendering]
 shading/overrides/force_vertex_shading.web=true
+; Android too (2026-12): Adreno 610, first load 61 -> 35 s, a frame 28 -> 24 ms.
+shading/overrides/force_vertex_shading.mobile=true
 limits/opengl/max_renderable_lights.web=2
 limits/opengl/max_lights_per_object.web=2
 
@@ -90,6 +93,8 @@ rendering_device/fallback_to_opengl3=true
 textures/vram_compression/import_etc2_astc=true
 textures/default_filters/anisotropic_filtering_level=2
 anti_aliasing/quality/msaa_3d=1
+; Phones: off until EnvironmentSetup.apply_viewport decides (see msaa_leaks there).
+anti_aliasing/quality/msaa_3d.mobile=0
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1

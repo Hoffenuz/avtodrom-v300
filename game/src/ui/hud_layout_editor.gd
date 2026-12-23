@@ -18,6 +18,7 @@ var _grab := Vector2.ZERO
 var _slider: HSlider
 var _size_label: Label
 var _bar: PanelContainer
+var _finished := false
 
 
 func _init(p_hud: Hud) -> void:
@@ -85,6 +86,10 @@ func _place_bar() -> void:
 
 
 func finish() -> void:
+	# "Done" and Android "back" in one frame: once only.
+	if _finished:
+		return
+	_finished = true
 	Settings.set_value("hud_layout", _layout)
 	hud.end_layout_preview()
 	finished.emit()

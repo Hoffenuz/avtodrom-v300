@@ -65,6 +65,9 @@ var b_camera: IconButton
 var b_map: IconButton
 var b_pause: IconButton
 
+## "How to move off", on a beginner's first drives.
+var guide: StartGuide
+var _handbrake_t := 0.0
 var _center_t := 0.0
 var _emergency := false
 var _emergency_t := 0.0
@@ -210,6 +213,9 @@ func _build() -> void:
 	emergency_overlay = ColorRect.new()
 	emergency_overlay.color = Color(0.9, 0.1, 0.1, 0.0)
 	emergency_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Only drawn while it flashes: transparent or not, a quad over the whole
+	# screen cost a weak phone 3.5 ms a frame.
+	emergency_overlay.visible = false
 	emergency_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(emergency_overlay)
 
@@ -278,6 +284,10 @@ func _build() -> void:
 
 	_build_touch()
 	_build_prepare()
+	if StartGuide.wanted(car):
+		guide = StartGuide.new(self)
+		root.add_child(guide)
+		guide.finished.connect(func() -> void: guide = null)
 
 
 func _build_prepare() -> void:
@@ -378,7 +388,7 @@ func _build_touch() -> void:
 ## the Android back button or a notification).
 func release_touch() -> void:
 	_steer_dir = 0
-	for c in [gas, brake_pedal, clutch_pedal, wheel, gears, btn_steer_left, btn_steer_right, b_ind_left,
+	for c in [look_pad, gas, brake_pedal, clutch_pedal, wheel, gears, btn_steer_left, btn_steer_right, b_ind_left,
 			b_ind_right, b_hazard, b_key, b_belt, b_handbrake, b_camera, b_map, b_pause]:
 		if c and c.has_method("release_touch"):
 			c.release_touch()
@@ -529,6 +539,8 @@ func _layout() -> void:
 			mm = clampf(minf(mm, gear_pos.y - 12.0 - map_top), 120.0, mm)
 			map_x = col_x - 12.0 - mm
 	_place(minimap, Vector2(map_x, map_top), Vector2(mm, mm))
+	if guide:
+		guide.relayout()
 
 
 ## The touch controls the player can move and resize, by layout id.
@@ -593,7 +605,8 @@ func _process(delta: float) -> void:
 	# Whatever drives the car (keys, pad, the autopilot) moves the on-screen
 	# controls too: the pedals show their opening, the buttons their keys.
 	gas.show_level(car.throttle)
-	brake_pedal.show_level(car.brake)
+	brake_pedal.show_level(controls.brake if car.parking_hold else car.brake)
+	_remind_handbrake(delta)
 	clutch_pedal.show_level(car.clutch)
 	if not Settings.is_mobile():
 		btn_steer_left.key_held = Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)
@@ -648,6 +661,20 @@ func _process(delta: float) -> void:
 			t.queue_free()
 
 
+## Gas with the handbrake on: the car stays where it is (Drive), and says why.
+func _remind_handbrake(delta: float) -> void:
+	_handbrake_t = maxf(_handbrake_t - delta, 0.0)
+	if demo or not car.parking_hold or controls.throttle < 0.05 or not car.is_engine_running() or _handbrake_t > 0.0:
+		return
+	var in_gear := car.get_selector() in [AvtoGear.DRIVE, AvtoGear.AUTO_REVERSE] if car.is_automatic() else car.get_gear() != 0
+	if not in_gear:
+		return
+	_handbrake_t = 0.8
+	b_handbrake.flash = 1.0
+	if guide == null:
+		show_center(Loc.t("hud.handbrake_on"), UITheme.CAUTION, 1.4)
+
+
 ## Re-setting an override, even to the same colour, makes the label and its
 ## containers recompute their layout, so the per-frame updates only touch it
 ## when the colour really changes.
@@ -657,7 +684,7 @@ func _font_color(l: Label, color: Color) -> void:
 
 
 func _update_prepare() -> void:
-	var preparing := director.state == ExamDirector.State.PREPARE and Session.exam_assist()
+	var preparing := director.state == ExamDirector.State.PREPARE and Session.exam_assist() and guide == null
 	if prepare_panel.visible != preparing:
 		prepare_panel.visible = preparing
 		_refresh_card()
@@ -791,6 +818,7 @@ var _success_sound: AudioStreamPlayer
 
 func _on_emergency(on: bool) -> void:
 	_emergency = on
+	emergency_overlay.visible = on
 	_emergency_t = 0.0
 	if not on:
 		emergency_overlay.color.a = 0.0

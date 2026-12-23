@@ -564,8 +564,20 @@ void VehicleSim::substep(double h, const DriverInput &in, const std::array<Wheel
 	}
 }
 
+bool VehicleSim::healthy() const {
+	double sum = auto_clutch_ + idle_integral_ + steer_rack_deg_ + throttle_opening_;
+	for (double w : omega_) {
+		sum += w;
+	}
+	for (int i = 0; i < 4; ++i) {
+		const size_t k = static_cast<size_t>(i);
+		sum += out_[k].fx + out_[k].fy + out_[k].fz + out_[k].rotation + tire_[k].u + tire_[k].v;
+	}
+	return std::isfinite(sum);
+}
+
 void VehicleSim::step(double dt, const DriverInput &input, const std::array<WheelContact, 4> &contacts) {
-	if (dt <= 0.0) {
+	if (!(dt > 0.0)) {
 		return;
 	}
 	update_steering(dt, input.steering_wheel_deg);

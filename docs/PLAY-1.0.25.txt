@@ -1,0 +1,8 @@
+<uz>
+• Ayrim telefonlarda o‘yin yopilib qolishi tuzatildi.
+• Sozlamalar tugmasi ikki marta bosilganda yuz beradigan xato bartaraf etildi.
+</uz>
+<ru-RU>
+• Исправлены вылеты игры на некоторых телефонах.
+• Устранена ошибка при двойном нажатии на кнопку настроек.
+</ru-RU>

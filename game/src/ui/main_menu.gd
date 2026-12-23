@@ -1,7 +1,8 @@
+class_name MainMenu
 extends Node
-## Main menu: the chosen car on a turntable in an open showroom (sky and a
-## floor fading into the haze, no avtodrom behind it: lighter and calmer), the
-## camera slowly circling it, with the menu over the left half of the screen.
+## Main menu: the chosen car standing on the course (a picture of it, the car
+## drawn over it; a drag turns the car), with the menu over the left half of
+## the screen.
 ##   Home      — three modes (exam, exercises, free drive), the car, and
 ##               results / penalties / settings;
 ##   Exam      — what the exam is in four lines, then start (or watch it);
@@ -9,8 +10,6 @@ extends Node
 ##   Results, Penalties, Settings.
 
 var _world: Node3D
-var _cam: Camera3D
-var _orbit := 0.0
 var _ui: Control
 var _content: Control
 var _stats: Label
@@ -19,13 +18,10 @@ var _car_name: Label
 var _car_type: Label
 ## Under the car switch: opens the colour (and the Onix's gearbox) choice.
 var _car_options: Button
-var _car_focus := Vector3.ZERO
 var _on_home := true
 var _settings_panel: SettingsPanel
-## The player spins the showroom by dragging over the car; the slow orbit
-## takes over again a moment after the finger lifts.
-var _drag_idle := 99.0
-var _orbit_speed := 0.12
+## Closes the dialog that is open (Android "back" closes it, not the app).
+var _dialog_close := Callable()
 const BRAND_MARK := preload("res://assets/ui/brand_mark.png")
 const BRAND_FONT := preload("res://assets/fonts/Montserrat-ExtraBold.ttf")
 
@@ -39,7 +35,17 @@ func _ready() -> void:
 	set_process(true)
 	if Loading.safe_mode_notice != "":
 		_safe_mode_dialog.call_deferred(Loading.safe_mode_notice)
-	Loading.finish()
+	# Before finish(), which may run its callback at once: the version check
+	# starts in there and can answer straight away.
+	Prompts.update_found.connect(_update_dialog)
+	# Once the menu shows (its own shaders built): the drive scene is read
+	# meanwhile, the tap on "exam" finds it ready.
+	Loading.finish(func() -> void:
+		_car_live = false # from here on the car is drawn when it changes
+		_redraw_car()
+		Session.preload_drive()
+		_preload_neighbours()
+		_check_prompts())
 	Loc.language_changed.connect(_rebuild_ui)
 	Session.history_changed.connect(_update_stats)
 	Settings.changed.connect(_on_setting_changed)
@@ -51,7 +57,16 @@ func _ready() -> void:
 		"history": _show_history()
 		"car_options": _car_options_dialog()
 	# Checks of an exported build (no scene path on its command line): leave
-	# the menu as a tap would, "--start=exam|free|<exercise id>".
+	# the menu as a tap would, "--start=exam|free|<exercise id>"; after
+	# "--start-delay=S" seconds in the menu (a player's way in, the drive
+	# scene read meanwhile).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--cycle-cars="): # checks: each car in turn, the switch timed
+			for i in Car.IDS.size() * 2:
+				await get_tree().create_timer(arg.substr(13).to_float()).timeout
+				_switch_car(1)
+		if arg.begins_with("--start-delay="):
+			await get_tree().create_timer(arg.substr(14).to_float()).timeout
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--start="):
 			var what := arg.substr(8)
@@ -63,7 +78,45 @@ func _ready() -> void:
 				_start(Session.Mode.PRACTICE, what)
 
 
-const DISC_TOP := 0.05 # turntable deck height (m)
+## The showroom view of the backdrop picture (tests/menu_backdrop.gd renders
+## it from the course with the same numbers): vertical field of view, the
+## camera's distance from the car and height over the point it looks at, and
+## that point's height over the car's ground.
+const BACKDROP_FOV := 42.0
+const BACKDROP_DISTANCE := 8.6
+const BACKDROP_RISE := 1.6
+const BACKDROP_FOCUS := 0.75
+## The picture: the course at the first intersection, the school's building
+## behind it (shot "s0500L": the camera's bearing around the car, the car's
+## heading there). Wider than any screen; each shows the part its shape needs.
+const BACKDROP := preload("res://assets/ui/menu_backdrop.jpg")
+const BACKDROP_BEARING := 125.0
+const BACKDROP_YAW := -180.0
+## The car's place right of the screen's centre, in half-widths (clear of the
+## menu column).
+const CAR_OFFSET := 0.42
+
+
+## The camera looking at a car standing at [param ground], from [param
+## bearing] degrees (0 = +x, 90 = +z) around it.
+static func backdrop_view(ground: Vector3, bearing: float) -> Transform3D:
+	var focus := ground + Vector3(0.0, BACKDROP_FOCUS, 0.0)
+	var b := deg_to_rad(bearing)
+	var pos := focus + Vector3(cos(b) * BACKDROP_DISTANCE, BACKDROP_RISE, sin(b) * BACKDROP_DISTANCE)
+	return Transform3D(Basis.looking_at(focus - pos, Vector3.UP), pos)
+
+
+## The car is drawn on its own, over the picture, into a transparent texture
+## and only when something changed (the car, its colour, a drag): the menu
+## costs a 2D frame otherwise (it was a whole 3D showroom every frame, with
+## the sky, a floor and a turntable).
+var _car_view: SubViewport
+var _car_cam: Camera3D
+var _backdrop: TextureRect
+var _car_yaw := BACKDROP_YAW
+## Frames still to draw the car in; while the loading page is up, every one.
+var _car_frames := 0
+var _car_live := true
 
 
 func _build_world() -> void:
@@ -71,118 +124,142 @@ func _build_world() -> void:
 	add_child(_world)
 	var q := mini(int(Settings.get_value("quality")), 1)
 	EnvironmentSetup.create(_world, q)
-	_world.add_child(_floor())
-	_world.add_child(_turntable(Vector3.ZERO))
+	# The sky still lights the car and shows in its paint; the picture is
+	# behind it.
+	for we: WorldEnvironment in _world.find_children("*", "WorldEnvironment", true, false):
+		if we.environment:
+			we.environment.background_mode = Environment.BG_CLEAR_COLOR
 	var car := Car.new()
 	car.rest_pose = true
+	car.ground_shadow_always = true
+	car.preset = Session.car_id()
 	_world.add_child(car)
 	car.configure(Session.car_id())
 	_menu_car = car
-	car.teleport(Transform3D(Basis(Vector3.UP, deg_to_rad(-30.0)), Vector3(0.0, DISC_TOP, 0.0)), false)
 	car.freeze = true
-	_car_focus = Vector3(0.0, DISC_TOP + 0.75, 0.0)
-	_cam = Camera3D.new()
-	_cam.fov = 42.0
-	_cam.far = 1200.0
-	_world.add_child(_cam)
-	_cam.current = true
-	EnvironmentSetup.apply_viewport(get_viewport(), q)
-	# The menu background is a slow orbit: 30 fps is plenty and keeps the phone
-	# cool (the drive scene sets its own limit from the settings).
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	add_child(layer)
+	_backdrop = TextureRect.new()
+	var atlas := AtlasTexture.new()
+	atlas.atlas = BACKDROP
+	_backdrop.texture = atlas
+	_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(_backdrop)
+	_car_view = SubViewport.new()
+	_car_view.transparent_bg = true
+	_car_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Built behind the loading page, a shader a frame (ShaderWarmup turns it on).
+	_car_view.disable_3d = ShaderWarmup.enabled()
+	# Drawn now and then: the full resolution, edges smoothed.
+	_car_view.msaa_3d = Viewport.MSAA_DISABLED if EnvironmentSetup.msaa_leaks() else Viewport.MSAA_4X
+	add_child(_car_view)
+	_car_cam = Camera3D.new()
+	_car_cam.projection = Camera3D.PROJECTION_FRUSTUM
+	_car_cam.near = 0.05
+	_car_cam.far = 300.0
+	_car_view.add_child(_car_cam)
+	_car_cam.global_transform = backdrop_view(Vector3.ZERO, BACKDROP_BEARING)
+	_car_cam.current = true
+	var car_rect := TextureRect.new()
+	car_rect.texture = _car_view.get_texture()
+	car_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	car_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	car_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	car_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# The texture holds colour times coverage (the car's soft shadow, its edges).
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	car_rect.material = mat
+	layer.add_child(car_rect)
+	get_viewport().size_changed.connect(_layout_showroom)
+	_layout_showroom()
+	_place_car()
+	# Nothing moves in the menu but its pages: 30 fps is plenty and keeps the
+	# phone cool (the drive scene sets its own limit from the settings).
 	if not DebugShots.perf and not OS.has_feature("web"):
 		Engine.max_fps = 30
 
 
-## The showroom floor: one big quad, fading into the sky at the horizon.
-func _floor() -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.name = "Floor"
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(240.0, 240.0)
-	mi.mesh = plane
-	var m := ShaderMaterial.new()
-	m.shader = preload("res://assets/shaders/showroom_floor.gdshader")
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+## ShaderWarmup's camera for this scene (the root viewport has none).
+func warmup_camera() -> Camera3D:
+	return _car_cam
 
 
-## A low dark platform with a lit rim under the menu car.
-func _turntable(at: Vector3) -> Node3D:
-	var root := Node3D.new()
-	root.name = "Turntable"
-	root.position = at
-	var disc := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 3.25
-	cyl.bottom_radius = 3.4
-	cyl.height = DISC_TOP
-	cyl.radial_segments = 64
-	cyl.rings = 1
-	disc.mesh = cyl
-	disc.position.y = DISC_TOP * 0.5
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.06, 0.07, 0.085)
-	m.metallic = 0.4
-	m.roughness = 0.32
-	disc.material_override = m
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(disc)
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 3.23
-	torus.outer_radius = 3.29
-	torus.rings = 64
-	torus.ring_segments = 6
-	ring.mesh = torus
-	ring.position.y = DISC_TOP - 0.004
-	ring.scale = Vector3(1.0, 0.25, 1.0)
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.albedo_color = UITheme.GO.lerp(Color.WHITE, 0.15)
-	ring.material_override = rm
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ring)
-	return root
+## The camera's view shifted sideways (a lens shift: the same picture, the car
+## right of the centre) and the part of the picture behind that view.
+func _layout_showroom() -> void:
+	var px := Vector2(get_tree().root.size)
+	if px.x < 2.0 or px.y < 2.0:
+		return
+	_car_view.size = Vector2i(px)
+	var t := tan(deg_to_rad(BACKDROP_FOV * 0.5))
+	var half := t * px.x / px.y # half the screen's width, as a slope
+	var tx := t * float(BACKDROP.get_width()) / float(BACKDROP.get_height())
+	var k := CAR_OFFSET
+	if half * (1.0 + k) > tx: # a screen wider than the picture allows: the car nearer the centre
+		k = maxf(tx / half - 1.0, 0.0)
+	var c := -k * half
+	_car_cam.size = 2.0 * _car_cam.near * t
+	_car_cam.frustum_offset = Vector2(c * _car_cam.near, 0.0)
+	var w := float(BACKDROP.get_width())
+	var u0 := clampf((c - half + tx) / (2.0 * tx), 0.0, 1.0)
+	var u1 := clampf((c + half + tx) / (2.0 * tx), 0.0, 1.0)
+	(_backdrop.texture as AtlasTexture).region = Rect2(u0 * w, 0.0, (u1 - u0) * w, BACKDROP.get_height())
+	_redraw_car()
+
+
+## The car on the picture's road: a longer one (the van) stands farther back
+## along the view, on the same ground, so it fits as the sedans do.
+func _place_car() -> void:
+	if _menu_car == null:
+		return
+	var length := _menu_car.body_front + _menu_car.body_rear
+	var back := BACKDROP_DISTANCE * (clampf(length / 4.5, 1.0, 1.35) - 1.0)
+	var b := deg_to_rad(BACKDROP_BEARING)
+	var at := Vector3(-cos(b), 0.0, -sin(b)) * back
+	_menu_car.teleport(Transform3D(Basis(Vector3.UP, deg_to_rad(_car_yaw)), at), false)
+	_menu_car.freeze = true
+	_redraw_car()
+
+
+func _redraw_car() -> void:
+	# A few frames: the car's shadow finds the sun on its own frame.
+	_car_frames = 4
+
+
+func _update_car_view() -> void:
+	var draw := _car_live or _car_frames > 0
+	_car_frames = maxi(_car_frames - 1, 0)
+	var mode := SubViewport.UPDATE_ALWAYS if draw else SubViewport.UPDATE_DISABLED
+	if _car_view.render_target_update_mode != mode:
+		_car_view.render_target_update_mode = mode
 
 
 func _input(event: InputEvent) -> void:
 	# On the home page a drag over the car (the right part of the screen,
-	# clear of the menu column) turns the showroom. The full-screen UI layer
-	# stops pointer events, so this listens before it.
+	# clear of the menu column) turns it. The full-screen UI layer stops
+	# pointer events, so this listens before it.
 	if not _on_home or _settings_panel != null or Loading.is_covering():
 		return
 	# (The project emulates touch from the mouse, so this covers both.)
 	var drag := event as InputEventScreenDrag
 	if drag and drag.position.x > _vw() * 0.45:
-		_orbit -= drag.relative.x * 0.006
-		_drag_idle = 0.0
-		_orbit_speed = 0.0
+		_car_yaw += drag.relative.x * 0.35
+		_place_car()
 
 
-func _process(delta: float) -> void:
-	_drag_idle += delta
-	# The slow orbit eases back in after a drag.
-	_orbit_speed = move_toward(_orbit_speed, 0.12 if _drag_idle > 2.5 else 0.0, delta * 0.08)
-	_orbit += delta * _orbit_speed
-	# Farther back for a longer vehicle (the van is 6 m, the cars 4.5 m).
-	var length := 4.5
-	if _menu_car:
-		length = _menu_car.body_front + _menu_car.body_rear
-	var r := 8.2 * clampf(length / 4.5, 1.0, 1.5)
-	_cam.global_position = _car_focus + Vector3(cos(_orbit) * r, 1.55 * r / 8.2, sin(_orbit) * r)
-	_cam.look_at(_car_focus, Vector3.UP)
-	# The car sits in the right half of the screen, clear of the menu.
-	_cam.h_offset = -r * tan(deg_to_rad(_cam.fov * 0.5)) * _aspect() * 0.42
+func _process(_delta: float) -> void:
+	if not _car_models.is_empty():
+		_collect_car_models()
+	_update_car_view()
 
 
 func _vw() -> float:
 	return get_viewport().get_visible_rect().size.x
-
-
-func _aspect() -> float:
-	var s := get_viewport().get_visible_rect().size
-	return s.x / maxf(s.y, 1.0)
 
 
 # ------------------------------------------------------------------ UI
@@ -198,6 +275,9 @@ func _build_ui() -> void:
 
 
 func _rebuild_ui() -> void:
+	var in_settings := _settings_panel != null and is_instance_valid(_settings_panel)
+	_settings_panel = null
+	_dialog_close = Callable()
 	for c in _ui.get_children():
 		c.queue_free()
 	# Dark on the menu side, clear over the car.
@@ -226,6 +306,8 @@ func _rebuild_ui() -> void:
 	_ui.add_child(margin)
 	_content = margin
 	_show_home()
+	if in_settings:
+		_show_settings() # the language was changed there: stay on the page
 
 
 func _clear_content() -> void:
@@ -437,6 +519,67 @@ func _chevron(icon: String) -> Button:
 	return b
 
 
+# ------------------------------------------------------- update / rating page
+## How long after the menu is up a question may appear: long enough for the
+## player to see where they are, and for the version check to answer.
+const PROMPT_DELAY := 2.5
+## One question a session, whichever it was.
+var _prompted := false
+
+
+## Asks the release about a newer version, and if there is none to recommend,
+## asks for a star — when the player has driven enough for the question to be
+## fair (Prompts decides that).
+func _check_prompts() -> void:
+	if _prompted or Loading.safe_mode_notice != "" or not Prompts.enabled():
+		return
+	Prompts.look_for_update() # answered later, through update_found
+	await get_tree().create_timer(PROMPT_DELAY).timeout
+	if _prompted or not _free_for_prompt() or not Prompts.review_due():
+		return
+	_prompted = true
+	Prompts.review_asked()
+	# In the log (Settings -> About copies it): why a player saw the question.
+	print("PROMPT review (drives=%d, passed=%d, minutes=%d, asked %d time(s))" % [Prompts.drives,
+			Prompts.exams_passed, int(Prompts.minutes), Prompts.review_asks])
+	var dlg := ReviewPrompt.open(_ui)
+	_hold_dialog(dlg)
+	dlg.closed.connect(func(accepted: bool) -> void:
+		_dialog_close = Callable()
+		if accepted:
+			# Off to Google Play: never asked again.
+			Prompts.review_done()
+			AppStore.open_rating())
+
+
+## A newer version was announced: recommend it (the app goes on working
+## either way).
+func _update_dialog(info: Dictionary) -> void:
+	if _prompted or not _free_for_prompt():
+		return
+	_prompted = true
+	print("PROMPT update %s -> %s" % [AppStore.version(), info.get("version", "?")])
+	var dlg := UpdatePrompt.open(_ui, info)
+	_hold_dialog(dlg)
+	dlg.closed.connect(func(accepted: bool) -> void:
+		_dialog_close = Callable()
+		if accepted:
+			Prompts.update_taken()
+			AppStore.open_update(info)
+		else:
+			Prompts.update_postponed(str(info.get("version", ""))))
+
+
+## The menu is on its home page with nothing else open over it.
+func _free_for_prompt() -> bool:
+	return is_inside_tree() and _on_home and not _dialog_close.is_valid()
+
+
+## Android's "back" closes the page, as it does the other dialogs.
+func _hold_dialog(dlg: ModalDialog) -> void:
+	_dialog_close = dlg.dismiss
+
+
 ## The last run froze: say what was changed (on phones, ask to reopen).
 func _safe_mode_dialog(text: String) -> void:
 	var p := PanelContainer.new()
@@ -597,8 +740,10 @@ func _car_options_dialog() -> void:
 					return
 				Settings.set_value("onix_gearbox", opt[0]))
 	var close := func() -> void:
+		_dialog_close = Callable()
 		shade.queue_free()
 		p.queue_free()
+	_dialog_close = close
 	var done := UITheme.primary_button(Loc.t("car.done"), 20, 52)
 	done.pressed.connect(close)
 	v.add_child(done)
@@ -638,20 +783,70 @@ func _switch_car(step: int) -> void:
 
 ## The car on the turntable follows the settings, whichever page changed them.
 func _on_setting_changed(key: String) -> void:
+	_redraw_car() # whatever it was (a colour, the quality): one more look costs nothing
 	if key == "car" or key == "onix_gearbox":
 		if _menu_car:
 			var preset := Session.car_id()
 			# A new car model means new GPU pipelines: guarded like a load.
 			Loading.guard_begin("menu car " + preset)
-			print("CAR switch %s" % preset)
+			var t0 := Time.get_ticks_msec()
 			_menu_car.configure(preset)
+			_place_car()
+			var built := Time.get_ticks_msec() - t0
+			_show_car_name()
+			_preload_neighbours()
+			# Its first frame is where the new pipelines are made.
+			await RenderingServer.frame_post_draw
 			Loading.guard_end()
+			print("CAR switch %s: built in %d ms, shown after %d ms" % [preset, built, Time.get_ticks_msec() - t0])
+			return
 		_show_car_name()
 	elif key.begins_with("paint_"):
 		if _menu_car:
 			_menu_car.refresh_paint()
+			_redraw_car()
 		if _car_options and is_instance_valid(_car_options):
 			_car_options.queue_redraw()
+
+
+## The models of the cars either side of the one shown, read from disk in the
+## background, so a switch does not wait for it (path -> PackedScene, null
+## while it loads).
+var _car_models := {}
+
+
+func _preload_neighbours() -> void:
+	if not Session.background_loading():
+		return
+	var i := Car.IDS.find(str(Settings.get_value("car")))
+	var want: Array[String] = []
+	for d in [-1, 1]:
+		want.append(str(Car.spec_for(Car.IDS[posmod(i + d, Car.IDS.size())])["path"]))
+	for path: String in _car_models.keys():
+		if _car_models[path] != null and path not in want:
+			_car_models.erase(path)
+	for path in want:
+		if not _car_models.has(path) and not ResourceLoader.has_cached(path) 				and ResourceLoader.load_threaded_request(path) == OK:
+			_car_models[path] = null
+
+
+func _collect_car_models() -> void:
+	for path: String in _car_models.keys():
+		if _car_models[path] != null:
+			continue
+		match ResourceLoader.load_threaded_get_status(path):
+			ResourceLoader.THREAD_LOAD_LOADED:
+				_car_models[path] = ResourceLoader.load_threaded_get(path)
+			ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+				_car_models.erase(path)
+
+
+func _exit_tree() -> void:
+	# A request still running would keep its model in memory for good.
+	for path: String in _car_models.keys():
+		if _car_models[path] == null:
+			ResourceLoader.load_threaded_get(path)
+	_car_models.clear()
 
 
 func _show_car_name() -> void:
@@ -929,9 +1124,13 @@ func _show_settings() -> void:
 ## app closes, as Android users expect (the project turns off Godot's own
 ## quit-on-back so a drive in progress is never closed by it).
 func _notification(what: int) -> void:
-	if what != NOTIFICATION_WM_GO_BACK_REQUEST or _content == null:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST or not Session.is_new_back():
 		return
-	if _settings_panel:
+	if _content == null or Loading.is_covering():
+		return
+	if _dialog_close.is_valid():
+		_dialog_close.call()
+	elif _settings_panel:
 		_settings_panel.closed.emit()
 	elif not _on_home:
 		_show_home()

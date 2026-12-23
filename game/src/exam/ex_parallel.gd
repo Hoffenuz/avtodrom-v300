@@ -9,12 +9,13 @@ extends Exercise
 enum Phase { APPROACH, IN_POCKET, LEAVING }
 
 const TYRE_HALF := 0.0925 # half the tyre's footprint
-const STABLE_STOP := 0.8
 ## A car standing crooked in the pocket has still performed the exercise; the
 ## crooked stance is judged by the fixation line (№17), not as "not done" (№27).
 const MAX_ANGLE := 35.0
 
 var phase: Phase = Phase.APPROACH
+## What counts as standing still (shared with the other exercises).
+var watch := StopWatch.new()
 var pocket := PackedVector2Array()
 var fix_line: Dictionary
 var fix_touch := 0.0
@@ -41,12 +42,13 @@ func _right_wheels_on_line(p: CarProbe) -> bool:
 	return true
 
 
-func _tick(_dt: float, p: CarProbe) -> void:
+func _tick(dt: float, p: CarProbe) -> void:
+	watch.update(dt, p)
 	var inside := p.inside(pocket, 0.35)
 	var aligned := p.heading_error_deg(float(def["park_heading"])) < MAX_ANGLE
 	match phase:
 		Phase.APPROACH:
-			if inside and aligned and (p.reversing or p.stopped_time > STABLE_STOP):
+			if inside and aligned and (p.reversing or watch.standing):
 				# In the pocket: performed; the wheels on the band are judged
 				# at the last stop (№17), never "not performed" (№27).
 				phase = Phase.IN_POCKET
@@ -56,7 +58,7 @@ func _tick(_dt: float, p: CarProbe) -> void:
 			else:
 				set_hint("hint.parallel_pass")
 		Phase.IN_POCKET:
-			if inside and p.stopped_time > STABLE_STOP:
+			if inside and watch.standing:
 				last_on_line = _right_wheels_on_line(p)
 				set_hint("hint.parallel_leave" if last_on_line else "hint.parallel_fix")
 				if last_on_line:

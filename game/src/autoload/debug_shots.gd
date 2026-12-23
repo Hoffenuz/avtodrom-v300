@@ -61,6 +61,12 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 
 
+## With --perf: what happened at this moment, beside the PERF_HITCH lines.
+func mark(what: String) -> void:
+	if perf:
+		print("PERF_EVENT t=%.2f %s" % [_t, what])
+
+
 func _perf_sample(delta: float) -> void:
 	var ms := delta * 1000.0
 	_perf_frames += 1

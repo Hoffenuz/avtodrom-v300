@@ -97,6 +97,12 @@ def main() -> int:
         expectations = {
             "nobelt": ({1}, set()),
             "nostop": ({11, 25}, set()),
+            # Stopped properly, but 3.5 m short of the line: the 5 points of
+            # No. 4, never the 20 of "did not stop" (nor No. 12).
+            "earlystop": ({4}, {11, 25, 12}),
+            # Stopped on the ramp, but past the STOP line: No. 11, not the
+            # 100 points of "the exercise was not performed".
+            "hillover": ({11}, {27}),
             "redlight": ({24}, set()),
             "nosignal": ({2, 5, 7}, set()),
             "speed": ({8}, {31}),
@@ -111,7 +117,17 @@ def main() -> int:
             if not ok:
                 failures.append("fault " + fault)
 
-        print("== 5. Practice demonstrations (each exercise alone, expect 0 points), every car")
+        print("== 5. The update / rating pages build (and the version compare)")
+        for page in ("rate", "update"):
+            code, out = run([str(GODOT), "--headless", "--path", str(GAME),
+                             "res://tests/prompt_dialogs.tscn", "--", page, "--quit"], GAME, timeout=180)
+            ok = "CHECK ok" in out and ("DIALOG " + page) in out
+            print(f"   {page:7s} -> {'ok' if ok else 'FAIL'}")
+            if not ok:
+                print(out[-1500:])
+                failures.append("prompt page " + page)
+
+        print("== 6. Practice demonstrations (each exercise alone, expect 0 points), every car")
         course = json.loads((GAME / "data" / "course.json").read_text(encoding="utf-8"))
         for car in ("nexia2", "gentra", "cobalt_at", "onix", "onix_at", "gazelle"):
             for ex in [e["id"] for e in course["exercises"]]:

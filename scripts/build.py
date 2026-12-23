@@ -15,6 +15,7 @@ Builds everything that ships:
     python scripts/build.py --installer   # the Windows export and its Setup .exe (Inno Setup 6)
     python scripts/build.py --web         # the wasm module and the browser export (export/web)
     python scripts/build.py --web-engine  # the slim web engine the Web export then uses (see web_engine())
+    python scripts/build.py --android-engine  # the patched Android engine the Android exports then use (see android_engine())
     python scripts/build.py --publish-web # export/web to github.com/avtodrom/avtodrom-web (Cloudflare deploys it)
     python scripts/build.py --deploy-web  # export/web straight to Cloudflare (wrangler login)
 
@@ -30,6 +31,7 @@ missing). On Linux/macOS it uses ANDROID_HOME, or ~/Android/Sdk (Linux) /
 Godot: see scripts/host.py (GODOT env var overrides the bundled binary).
 """
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -138,6 +140,99 @@ def web_preset_template(path):
         sys.exit("export_presets.cfg: preset 3 is not Web")
     rest = rest.replace('custom_template/release=""', 'custom_template/release="%s"' % path, 1)
     cfg.write_bytes((head + sep + rest).encode("utf-8"))
+    return text
+
+
+# The Android release engine built from Godot's source with the GLES3 patch
+# (drivers/gles3/shader_gles3.cpp: no eager compile of every shader variant
+# with the default specialization, which nothing binds; a phone's first start
+# compiled four unused programs a material, 480 ms each on an Adreno 710).
+# export_android() puts it into the stock template APK (APK preset) and into
+# the Gradle build's godot-lib aar (AAB preset). Without the file, the stock
+# engine ships.
+ANDROID_ENGINE_DIR = ROOT / "tools" / "android_engine"
+ANDROID_ENGINE = ANDROID_ENGINE_DIR / "libgodot_android.so"
+ANDROID_LIBCXX = ANDROID_ENGINE_DIR / "libc++_shared.so"
+ANDROID_TEMPLATE = ANDROID_ENGINE_DIR / "android_release.apk"
+ANDROID_SYMBOLS = ANDROID_ENGINE_DIR / "native-debug-symbols.zip"
+ANDROID_AAR = GAME / "android" / "build" / "libs" / "release" / "godot-lib.template_release.aar"
+
+
+def android_engine():
+    import zipfile
+    src = Path(os.environ.get("GODOT_SRC", "C:/gsrc/godot-4.7.2-stable"))
+    if not (src / "SConstruct").exists():
+        sys.exit(f"Godot source not found in {src} (godot-4.7.2-stable.tar.xz from the GitHub release)")
+    # swappy: frame pacing for Vulkan only; the phones run OpenGL.
+    sh([sys.executable, "-m", "SCons", "-j12", "platform=android", "target=template_release", "arch=arm64",
+        "production=yes", "swappy=no"], src, dict(os.environ, ANDROID_HOME=str(android_home()), BUILD_NAME="avtosmart"))
+    ANDROID_ENGINE_DIR.mkdir(parents=True, exist_ok=True)
+    out = src / "platform" / "android" / "java" / "lib" / "libs" / "release" / "arm64-v8a"
+    strip = next((Path(android_home()) / "ndk").glob("*/toolchains/llvm/prebuilt/*/bin/llvm-strip*"))
+    # The unstripped engine stays: it names the functions in Play Console stacks
+    # (upload native-debug-symbols.zip with the release).
+    with zipfile.ZipFile(ANDROID_SYMBOLS, "w", zipfile.ZIP_DEFLATED) as z:
+        z.write(out / "libgodot_android.so", "arm64-v8a/libgodot_android.so")
+    sh([str(strip), "--strip-unneeded", "-o", str(ANDROID_ENGINE), str(out / "libgodot_android.so")], src)
+    # The engine links the NDK's shared libc++: the one from the NDK it was
+    # built with goes along (the stock templates carry NDK 29's), stripped.
+    sh([str(strip), "--strip-unneeded", "-o", str(ANDROID_LIBCXX), str(out / "libc++_shared.so")], src)
+
+
+def _zip_put(path, members, out=None):
+    """Writes [path] (or a copy at [out]) with the bytes of [members]
+    (name -> bytes) replaced, every other entry and its compression kept."""
+    import zipfile
+    tmp = Path(str(out or path) + ".tmp")
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w") as zout:
+        missing = set(members) - set(zin.namelist())
+        if missing:
+            sys.exit(f"{path}: no {', '.join(sorted(missing))}")
+        for item in zin.infolist():
+            zout.writestr(item, members.get(item.filename) or zin.read(item.filename))
+    os.replace(tmp, out or path)
+
+
+def _zip_same(path, members):
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        return all(z.read(name) == data for name, data in members.items())
+
+
+def android_engine_templates():
+    """The patched engine into the APK template and the Gradle aar; False
+    when there is none (stock engine)."""
+    if not (ANDROID_ENGINE.exists() and ANDROID_LIBCXX.exists()):
+        print("no patched Android engine (--android-engine): exporting with the stock one")
+        return False
+    libs = {"libgodot_android.so": ANDROID_ENGINE.read_bytes(), "libc++_shared.so": ANDROID_LIBCXX.read_bytes()}
+    apk = {"lib/arm64-v8a/" + n: b for n, b in libs.items()}
+    if not ANDROID_TEMPLATE.exists() or not _zip_same(ANDROID_TEMPLATE, apk):
+        stock = Path(os.environ["APPDATA"] if WINDOWS else Path.home() / ".local/share") / "Godot" /             "export_templates" / "4.7.2.stable" / "android_release.apk"
+        _zip_put(stock, apk, ANDROID_TEMPLATE)
+    # The aar goes back to the stock engine when the build template is
+    # installed again (the editor's "Install Android Build Template").
+    aar = {"jni/arm64-v8a/" + n: b for n, b in libs.items()}
+    if not _zip_same(ANDROID_AAR, aar):
+        _zip_put(ANDROID_AAR, aar)
+    return True
+
+
+def preset_template(name, path):
+    """Points preset [name]'s release template at [path] in
+    export_presets.cfg; returns the file's text before."""
+    cfg = GAME / "export_presets.cfg"
+    text = cfg.read_bytes().decode("utf-8")
+    # [preset.N] holds the name, [preset.N.options] the template paths.
+    m = re.search(r'\[preset\.(\d+)\]\s*name="%s"\r?\n' % re.escape(name), text)
+    if not m:
+        sys.exit("export_presets.cfg: no preset " + name)
+    head, sep, rest = text.partition("[preset.%s.options]" % m.group(1))
+    opts, nxt, tail = rest.partition("\n[preset.")
+    if 'custom_template/release=""' not in opts:
+        sys.exit("export_presets.cfg: preset %s has a custom release template already" % name)
+    opts = opts.replace('custom_template/release=""', 'custom_template/release="%s"' % path, 1)
+    cfg.write_bytes((head + sep + opts + nxt + tail).encode("utf-8"))
     return text
 
 
@@ -271,10 +366,12 @@ def export_web():
     # For search engines and link previews: robots.txt, sitemap.xml (dated
     # by this build), the preview picture og.jpg, Google's site check file.
     import time
+    # sitemap.xml is dated by this build; version.json carries this build's
+    # version (the app asks it whether a newer one is out).
     for f in (ROOT / "deploy" / "web").iterdir():
-        if f.name == "sitemap.xml":
-            (out / f.name).write_text(f.read_text(encoding="utf-8").replace("__LASTMOD__", time.strftime("%Y-%m-%d")),
-                                      encoding="utf-8")
+        if f.suffix in (".xml", ".json"):
+            text = f.read_text(encoding="utf-8").replace("__LASTMOD__", time.strftime("%Y-%m-%d"))
+            (out / f.name).write_text(text.replace("__VERSION__", version()), encoding="utf-8")
         else:
             shutil.copy(f, out / f.name)
 
@@ -391,8 +488,16 @@ def export_android():
                GODOT_ANDROID_KEYSTORE_RELEASE_PATH=str(ROOT / c["keystore"]),
                GODOT_ANDROID_KEYSTORE_RELEASE_USER=c["alias"],
                GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=c["password"])
-    sh([str(GODOT), "--headless", "--path", str(GAME), "--export-release", "Android", str(out / "avtodrom.apk")],
-       GAME, env)
+    if android_engine_templates():
+        presets = preset_template("Android", ANDROID_TEMPLATE.as_posix())
+        try:
+            sh([str(GODOT), "--headless", "--path", str(GAME), "--export-release", "Android", str(out / "avtodrom.apk")],
+               GAME, env)
+        finally:
+            (GAME / "export_presets.cfg").write_bytes(presets.encode("utf-8"))
+    else:
+        sh([str(GODOT), "--headless", "--path", str(GAME), "--export-release", "Android", str(out / "avtodrom.apk")],
+           GAME, env)
     sh([str(GODOT), "--headless", "--path", str(GAME), "--export-debug", "Android", str(out / "avtodrom-debug.apk")],
        GAME, env)
     # The Play Store bundle: a Gradle build from the installed Android build
@@ -437,6 +542,10 @@ def main():
     only_android = "--android" in args
     if "--web-engine" in args:
         web_engine()
+    if "--android-engine" in args:
+        android_engine()
+        if not only_android:
+            return
     if "--web" in args or "--deploy-web" in args or "--publish-web" in args:
         if "--web" in args:
             if "--no-native" not in args:

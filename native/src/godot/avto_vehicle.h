@@ -20,6 +20,7 @@
 #include <godot_cpp/variant/packed_float32_array.hpp>
 
 #include <array>
+#include <cmath>
 #include <memory>
 
 namespace godot {
@@ -43,15 +44,16 @@ public:
 			float p_cell_size, const PackedFloat32Array &p_grip, const PackedFloat32Array &p_rolling);
 
 	// --- driver controls ---
-	void set_throttle(float v) { input_.throttle = v; }
+	// Only real numbers get in: one NaN would stay in the simulation for good.
+	void set_throttle(float v) { input_.throttle = real(v); }
 	float get_throttle() const { return static_cast<float>(input_.throttle); }
-	void set_brake(float v) { input_.brake = v; }
+	void set_brake(float v) { input_.brake = real(v); }
 	float get_brake() const { return static_cast<float>(input_.brake); }
-	void set_clutch(float v) { input_.clutch = v; }
+	void set_clutch(float v) { input_.clutch = real(v); }
 	float get_clutch() const { return static_cast<float>(input_.clutch); }
-	void set_handbrake(float v) { input_.handbrake = v; }
+	void set_handbrake(float v) { input_.handbrake = real(v); }
 	float get_handbrake() const { return static_cast<float>(input_.handbrake); }
-	void set_steering_wheel(float deg) { input_.steering_wheel_deg = deg; }
+	void set_steering_wheel(float deg) { input_.steering_wheel_deg = real(deg); }
 	float get_steering_wheel() const { return static_cast<float>(input_.steering_wheel_deg); }
 	void set_ignition(bool v) { input_.ignition = v; }
 	bool get_ignition() const { return input_.ignition; }
@@ -114,7 +116,9 @@ private:
 		int surface = 0;
 	};
 
+	static float real(float v) { return std::isfinite(v) ? v : 0.0f; }
 	void apply_body_params();
+	void restart_sim();
 	int surface_at(const Vector3 &p) const;
 
 	String preset_ = "nexia2";
@@ -137,6 +141,7 @@ private:
 	bool was_running_ = false;
 	bool pending_teleport_ = false;
 	Transform3D teleport_xform_;
+	Transform3D good_xform_; // the last place the body stood at with sane numbers
 	bool teleport_running_ = false;
 };
 

@@ -85,6 +85,8 @@ public:
 	explicit VehicleSim(const VehicleParams &params);
 
 	const VehicleParams &params() const { return params_; }
+	// Every state and output is a real number (a NaN never heals by itself).
+	bool healthy() const;
 	void reset(bool engine_running);
 
 	// Manual: gear -1..N. Automatic: selector as AutoSelector int.

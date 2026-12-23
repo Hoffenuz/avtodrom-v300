@@ -144,6 +144,11 @@ static func create(parent: Node, quality: int, look := "day") -> DirectionalLigh
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.06
 	env.adjustment_contrast = 1.04
+	if q == 0 and mobile and not OS.has_feature("web"):
+		# Weak phones: the fog and the colour pass cost 3 ms of a 25 ms frame
+		# (Adreno 610) and hardly show on a clear day.
+		env.adjustment_enabled = false
+		env.fog_enabled = not spec.is_empty()
 	if not spec.is_empty():
 		env.fog_light_color = spec["fog"]
 		env.fog_density = spec["fog_density"]
@@ -196,17 +201,33 @@ static func create(parent: Node, quality: int, look := "day") -> DirectionalLigh
 	return sun
 
 
+## Whether 3D MSAA must stay off: on Android's OpenGL renderer, Godot before 4.8
+## makes a new framebuffer EVERY FRAME and never frees it when MSAA meets a 3D
+## resolution scale or environment adjustments / glow - always the case here
+## (RenderSceneBuffersGLES3::_check_render_buffers, godot#124258). Phones lost
+## about 5 MB a second until the driver aborted: 1.0.12-1.0.16's Play Console
+## crashes ("Scudo ERROR: internal map failure"). Vulkan, browsers and
+## computers go another way and are fine. The app's own Android engine (build
+## "avtosmart", scripts/build.py --android-engine) has the fix.
+static func msaa_leaks() -> bool:
+	var info := Engine.get_version_info()
+	return OS.has_feature("android") and RenderingServer.get_current_rendering_method() == "gl_compatibility" 			and int(info["hex"]) < 0x040800 and info["build"] != "avtosmart"
+
+
 ## Resolution, anti-aliasing and level of detail for a viewport.
 static func apply_viewport(vp: Viewport, quality: int) -> void:
 	var mobile := Settings.is_mobile() # phone browsers too
 	var scale := Settings.render_scale()
 	vp.scaling_3d_scale = scale
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if (scale < 0.99 and quality >= 1) 			else Viewport.SCALING_3D_MODE_BILINEAR
+	# FSR is not in OpenGL (phones, web): Godot fell back to bilinear with a
+	# warning in every log.
+	var fsr := scale < 0.99 and quality >= 1 and RenderingServer.get_current_rendering_method() != "gl_compatibility"
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR
 	var q := clampi(quality, 0, 2)
 	var msaa := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X] if mobile 			else [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
 	if mobile and OS.has_feature("web") and q == 0:
 		msaa[q] = Viewport.MSAA_2X # smooth edges on the low level too (a tile GPU resolves 2x almost for free)
-	vp.msaa_3d = msaa[q]
+	vp.msaa_3d = Viewport.MSAA_DISABLED if msaa_leaks() else msaa[q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# Switch meshes to their lighter automatic LODs earlier on phones.
 	# Higher thresholds make the car body visibly pop between its LODs.

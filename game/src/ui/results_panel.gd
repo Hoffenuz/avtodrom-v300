@@ -23,6 +23,7 @@ func _init() -> void:
 
 ## [param course]: the course driven, for the map (none: no map).
 func show_result(r: Dictionary, course: CourseData = null) -> void:
+	DebugShots.mark("results")
 	for c in get_children():
 		c.queue_free()
 	_rows.clear()

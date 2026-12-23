@@ -85,6 +85,11 @@ const MASK_WORLD := 1 | 4
 ## shell, the glass seen from inside): the mirrors leave it out.
 const LAYER_INTERIOR := 1 << 16 # layer 17
 const LAMP_GLOW_SHADER := preload("res://assets/shaders/lamp_glow.gdshader")
+const CABIN_SHADER := preload("res://assets/shaders/cabin.gdshader")
+const CABIN_GLASS_SHADER := preload("res://assets/shaders/cabin_glass.gdshader")
+const CABIN_MIRROR_SHADER := preload("res://assets/shaders/cabin_mirror.gdshader")
+## The cabin seen from the seat (pipeline/blender/build_cabin.py), by base id.
+const CABIN_PATH := "res://assets/cars/cabin/%s.glb"
 const CABIN_SHELL_SHADER := preload("res://assets/shaders/cabin_shell.gdshader")
 
 var indicator: Indicator = Indicator.OFF
@@ -95,6 +100,8 @@ var headlights := false
 ## One shadowless spot for both lamps: phones pay per light.
 var beam: SpotLight3D
 var _beam_energy := 0.0
+## The handbrake holds the standing car on all wheels (Drive): not the pedal.
+var parking_hold := false
 ## True while the indicator/hazard lamps are lit in the blink cycle.
 var blink_lit := false
 
@@ -112,6 +119,9 @@ var _wheel_spins: Array[Node3D] = []
 ## the model's own resting place instead of the physics' full-droop reset
 ## (which leaves them hanging ~9 cm into the floor).
 var rest_pose := false
+## Its soft shadow drawn under it whatever the renderer: a car over a picture
+## (the menu's backdrop) has no ground to take the sun's shadow.
+var ground_shadow_always := false
 var _wheel_rest: Array[Transform3D] = []
 var _steering: Node3D
 var _gauge_speed: ShaderMaterial
@@ -274,7 +284,8 @@ func _load_model() -> void:
 	_lamp_shader = spec.get("lamp_shader", false)
 	Car.add_plates(model, spec)
 	var outer := model.find_child("BodyOuter", true, false) as VisualInstance3D
-	if outer and spec.get("cockpit_shell", false):
+	var cabin := _cabin_scene()
+	if outer and spec.get("cockpit_shell", false) and cabin == null:
 		_make_cockpit_shell(outer as MeshInstance3D)
 	elif outer:
 		outer.layers = LAYER_EXTERIOR
@@ -289,8 +300,97 @@ func _load_model() -> void:
 	_make_ground_shadow(spec)
 	_make_lamp_materials()
 	_make_turn_glows(spec)
+	if cabin:
+		_add_cabin(cabin)
 	_update_lamps(0.0)
 	set_interior_audio(_interior)
+
+
+## Colours of the cabin's surfaces (its mesh carries the daylight per vertex).
+const CABIN_COLORS := {
+	"cab_body": Color(0.31, 0.31, 0.315), "headliner": Color(0.72, 0.705, 0.68),
+	"cab_frame": Color(0.24, 0.235, 0.23),
+	"interior": Color(0.38, 0.38, 0.385), "interior_light": Color(0.5, 0.5, 0.5),
+	"interior_black": Color(0.16, 0.16, 0.165), "dash": Color(0.25, 0.25, 0.255),
+	"dash_panel": Color(0.06, 0.06, 0.066), "dash_trim": Color(0.36, 0.36, 0.37),
+}
+## How bright the daylight in the cabin is in each look (EnvironmentSetup.LOOKS).
+const CABIN_LIGHT := {
+	"day": Color(1.0, 1.0, 1.0), "evening": Color(0.85, 0.66, 0.52), "rain": Color(0.66, 0.69, 0.73),
+	"night": Color(0.1, 0.11, 0.14),
+}
+static var _cabin_mats := {}
+
+
+## The cabin's mesh for this car, for the driver's seat; null in the menu.
+func _cabin_scene() -> Node:
+	if rest_pose:
+		return null
+	var path := CABIN_PATH % CarPaint.base_id(preset)
+	return (load(path) as PackedScene).instantiate() if ResourceLoader.exists(path) else null
+
+
+## One material per surface kind, kept for the session (compiled behind the
+## loading page: the view from the seat is usually switched to mid-drive).
+static func _cabin_material(kind: String) -> ShaderMaterial:
+	if not _cabin_mats.has(kind):
+		var m := ShaderMaterial.new()
+		match kind:
+			"pane":
+				m.shader = CABIN_GLASS_SHADER
+			"mirror":
+				m.shader = CABIN_MIRROR_SHADER
+			_:
+				m.shader = CABIN_SHADER
+				if kind == "cab_body":
+					m.set_shader_parameter("above", CABIN_COLORS["headliner"])
+					m.set_shader_parameter("rubber", CABIN_COLORS["cab_frame"])
+					m.set_shader_parameter("rubber_width", 0.016)
+				m.set_shader_parameter("albedo", CABIN_COLORS.get(kind, CABIN_COLORS["cab_body"]))
+		_cabin_mats[kind] = m
+		ShaderWarmup.register(m)
+	var mat: ShaderMaterial = _cabin_mats[kind]
+	mat.set_shader_parameter("light", CABIN_LIGHT.get(EnvironmentSetup.weather(), Color.WHITE))
+	return mat
+
+
+## From the seat the cabin's own mesh replaces the car's (it is only right, and
+## only complete, seen from the driver's eye); the wheel and the dials stay.
+func _add_cabin(scene: Node) -> void:
+	for vi: VisualInstance3D in model.find_children("*", "VisualInstance3D", true, false):
+		if not (vi.name.begins_with("SteeringWheel") or vi.name.begins_with("Gauge")):
+			vi.layers = LAYER_EXTERIOR
+	for n in _cockpit_only:
+		n.free()
+	_cockpit_only.clear()
+	var table := {}
+	for mi: MeshInstance3D in model.find_children("Body*", "MeshInstance3D", true, false):
+		for s in mi.mesh.get_surface_count():
+			var src := mi.mesh.surface_get_material(s)
+			if src and not table.has(src.resource_name):
+				table[src.resource_name] = mi.get_active_material(s)
+	var cabin := (scene if scene is MeshInstance3D else scene.find_child("Cabin", true, false)) as MeshInstance3D
+	var sill := scene.find_child("Sill", true, false) as Node3D
+	if sill:
+		Car._cabin_material("cab_body").set_shader_parameter("sill", sill.position.y)
+	if cabin.get_parent():
+		cabin.owner = null
+		cabin.get_parent().remove_child(cabin)
+		scene.free()
+	for s in cabin.mesh.get_surface_count():
+		var src := cabin.mesh.surface_get_material(s)
+		var kind := src.resource_name if src else ""
+		var mat: Material
+		if kind in ["pane", "mirror"] or CABIN_COLORS.has(kind):
+			mat = Car._cabin_material(kind)
+		else:
+			mat = table.get(kind, Car._cabin_material("cab_frame"))
+		cabin.set_surface_override_material(s, mat)
+	cabin.layers = LAYER_INTERIOR
+	cabin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cabin.visible = _interior
+	model.add_child(cabin)
+	_cockpit_only.append(cabin)
 
 
 ## A van's cab has no door cards or headliner of its own: from the seat the
@@ -413,9 +513,35 @@ const LAMP_DOME := 2.2 # how strongly the normals fan out, per metre from the ce
 
 static func smooth_lamps(lamps: Dictionary, names: Array) -> void:
 	var mis: Array[MeshInstance3D] = []
+	var key := ""
 	for n in names:
 		if lamps.has(n):
-			mis.append(lamps[n])
+			var mi: MeshInstance3D = lamps[n]
+			mis.append(mi)
+			key += (mi.mesh.resource_path if mi.mesh.resource_path != "" else str(mi.mesh.get_instance_id())) + "|"
+	# The same lamps every time the model loads (each switch in the menu, each
+	# traffic car): built once (a vertex loop, 80 ms on a phone).
+	var outs: Array = _smoothed.get(key, [])
+	if outs.is_empty():
+		outs = _smoothed_meshes(mis)
+		_smoothed[key] = outs
+	for i in mis.size():
+		var mi := mis[i]
+		var out: ArrayMesh = outs[i]
+		var overrides: Array[Material] = []
+		for s in mi.mesh.get_surface_count():
+			overrides.append(mi.get_surface_override_material(s))
+		mi.mesh = out
+		for s in overrides.size():
+			mi.set_surface_override_material(s, overrides[s])
+		if out.get_surface_count() > 1:
+			mi.set_surface_override_material(1, _pbr(Color(0.1, 0.11, 0.13), 0.85, 0.05))
+
+
+static var _smoothed := {}
+
+
+static func _smoothed_meshes(mis: Array[MeshInstance3D]) -> Array:
 	# Per side (-1 / +1): vertex sum and count, area-weighted normal sum.
 	var stats := {-1: [Vector3.ZERO, 0, Vector3.ZERO], 1: [Vector3.ZERO, 0, Vector3.ZERO]}
 	for mi in mis:
@@ -433,6 +559,7 @@ static func smooth_lamps(lamps: Dictionary, names: Array) -> void:
 			var side := 1 if v.x > 0.0 else -1
 			stats[side][0] += v
 			stats[side][1] += 1
+	var outs := []
 	for mi in mis:
 		var src := mi.mesh
 		var out := ArrayMesh.new()
@@ -451,14 +578,8 @@ static func smooth_lamps(lamps: Dictionary, names: Array) -> void:
 				arrays[Mesh.ARRAY_TANGENT] = null
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			out.surface_set_material(s, src.surface_get_material(s))
-		var overrides: Array[Material] = []
-		for s in src.get_surface_count():
-			overrides.append(mi.get_surface_override_material(s))
-		mi.mesh = out
-		for s in overrides.size():
-			mi.set_surface_override_material(s, overrides[s])
-		if out.get_surface_count() > 1:
-			mi.set_surface_override_material(1, _pbr(Color(0.1, 0.11, 0.13), 0.85, 0.05))
+		outs.append(out)
+	return outs
 
 
 ## "AVTOSMART" number plates over the model's own ones (the "plate"
@@ -553,11 +674,18 @@ static func chain_to(n: Node, top: Node) -> Transform3D:
 ## edges, so there it replaces the shadow proxy; elsewhere it shows while the
 ## sun casts no shadows (low quality, shadows off), so the car never floats.
 ## The boxes come from the model's size: every sedan's shadow is alike.
+static var _roofs := {}
+
+
 func _make_ground_shadow(spec: Dictionary) -> void:
 	var hw: float = spec["half_width"]
 	var front: float = spec["front"]
 	var rear: float = spec["rear"]
 	var roof: float = spec.get("height", 0.0)
+	if roof <= 0.0:
+		# Measured once per model (the Cobalt's took 60 ms on a phone, at every
+		# switch of the car in the menu).
+		roof = _roofs.get(spec["path"], 0.0)
 	if roof <= 0.0:
 		roof = 1.44
 		for n in ["BodyOuter", "Body"]:
@@ -565,6 +693,7 @@ func _make_ground_shadow(spec: Dictionary) -> void:
 			if mi and mi.mesh:
 				roof = (Car.chain_to(mi, self) * mi.mesh.get_aabb()).end.y
 				break
+		_roofs[spec["path"]] = roof
 	var cz := (rear - front) * 0.5
 	var hl := (front + rear) * 0.5
 	var body := Vector4(0.0, cz, hw, hl)
@@ -592,7 +721,7 @@ func _make_ground_shadow(spec: Dictionary) -> void:
 	_ground_shadow.mesh = plane
 	_ground_shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ground_shadow.top_level = true
-	_ground_shadow.visible = _simple_shadow
+	_ground_shadow.visible = _simple_shadow or ground_shadow_always
 	add_child(_ground_shadow)
 	_sun_check = 0
 
@@ -607,7 +736,7 @@ func _update_ground_shadow() -> void:
 		_sun_check = 30
 		if _sun == null or not is_instance_valid(_sun):
 			_sun = get_tree().current_scene.find_child("Sun", true, false) as DirectionalLight3D 					if get_tree().current_scene else null
-		_ground_shadow.visible = _simple_shadow or _sun == null or not _sun.shadow_enabled
+		_ground_shadow.visible = _simple_shadow or ground_shadow_always or _sun == null or not _sun.shadow_enabled
 	if not _ground_shadow.visible:
 		return
 	var xf := global_transform
@@ -673,12 +802,17 @@ func _make_collision() -> void:
 	var hull := model.find_child("CollisionHull", true, false) as MeshInstance3D
 	var cs := CollisionShape3D.new()
 	cs.name = "Hull"
-	if hull and hull.mesh:
+	if hull and hull.mesh and not rest_pose:
 		var shape := hull.mesh.create_convex_shape(true, true)
 		cs.shape = shape
 		cs.transform = hull.transform
 		hull.queue_free()
 	else:
+		# A car on show (the menu's) never touches anything: the hull's
+		# convex shape (80 ms on a phone, at every switch of the car) is not
+		# worth making for it.
+		if hull:
+			hull.queue_free()
 		var b := BoxShape3D.new()
 		b.size = Vector3(1.65, 0.9, 4.4)
 		cs.shape = b
@@ -1078,7 +1212,7 @@ func _update_lamps(delta: float) -> void:
 		_set_lamp(n, l)
 	for n in ["Lamp_TurnFR", "Lamp_TurnRR", "Lamp_TurnSR"]:
 		_set_lamp(n, r)
-	var braking := brake > 0.05 and ignition
+	var braking := brake > 0.05 and ignition and not parking_hold
 	_set_lamp("Lamp_Brake", braking)
 	_set_lamp("Lamp_Tail", braking or (headlights and ignition), "_brake" if braking else "")
 	_set_lamp("Lamp_Head", headlights and ignition)

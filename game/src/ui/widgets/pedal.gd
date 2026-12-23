@@ -21,6 +21,8 @@ var value := 0.0
 ## no finger is on it, so the on-screen pedal always shows the opening.
 var mirror := 0.0
 var _touch := -1
+const STEP := 0.02
+var _drawn := 0.0 # the opening in the picture
 ## Finger y at which the pedal is released; follows the finger past either end
 ## of the travel, so reversing direction always acts at once.
 var _zero_y := 0.0
@@ -70,13 +72,22 @@ func _set_value(v: float) -> void:
 		return
 	value = v
 	changed.emit(value)
-	queue_redraw()
+	_show(value)
+
+
+## Drawn again every STEP of travel, not at every frame of a slow press: the
+## rounded boxes make new GPU buffers each time.
+func _show(v: float) -> void:
+	if absf(v - _drawn) >= STEP or (v != _drawn and (v <= 0.0 or v >= 1.0)):
+		queue_redraw()
 
 
 ## The app lost focus mid-touch: no finger-up will arrive.
 func release_touch() -> void:
 	_touch = -1
+	mirror = 0.0 # paused, the car's own opening does not follow
 	_set_value(0.0)
+	queue_redraw()
 
 
 func is_held() -> bool:
@@ -85,14 +96,17 @@ func is_held() -> bool:
 
 func show_level(v: float) -> void:
 	v = clampf(v, 0.0, 1.0)
-	if absf(v - mirror) > 0.004 or (v == 0.0 and mirror != 0.0):
-		mirror = v
-		queue_redraw()
+	mirror = v
+	if _touch < 0:
+		_show(v)
 
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var shown := value if _touch >= 0 else mirror
+	# What the picture shows, not what was asked for: let go, the pedal is drawn
+	# before the car's own opening has followed, and the last step was skipped.
+	_drawn = shown
 	# Perspective: the pressed pedal leans away (shorter, darker).
 	var squash := shown * 0.08
 	var body := Rect2(r.position + Vector2(size.x * squash, size.y * squash * 0.5),
@@ -105,8 +119,8 @@ func _draw() -> void:
 	var n := 7
 	for i in n:
 		var y := body.position.y + body.size.y * (0.2 + 0.1 * i)
-		draw_line(Vector2(body.position.x + body.size.x * 0.18, y),
-				Vector2(body.end.x - body.size.x * 0.18, y), ridge_col, 4.0, true)
+		# A plain rectangle is batched; an antialiased line is a mesh of its own.
+		draw_rect(Rect2(body.position.x + body.size.x * 0.18, y - 2.0, body.size.x * 0.64, 4.0), ridge_col)
 	# Pressure level, with the percentage so a steady part-throttle is easy to hold.
 	if shown > 0.0:
 		var fill_h := (body.size.y - 12) * shown

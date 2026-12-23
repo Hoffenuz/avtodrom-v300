@@ -6,6 +6,7 @@ signal history_changed
 enum Mode { EXAM, PRACTICE, FREE }
 
 const HISTORY_PATH := "user://history.json"
+const DRIVE_SCENE := "res://scenes/drive.tscn"
 const MAX_HISTORY := 50
 
 var mode: Mode = Mode.EXAM
@@ -35,24 +36,109 @@ func _ready() -> void:
 
 
 func start(p_mode: Mode, exercise: String = "", p_demo := false) -> void:
+	if _changing:
+		return
 	mode = p_mode
 	practice_exercise = exercise
 	demo = p_demo
-	await Loading.cover("load.drive")
-	get_tree().change_scene_to_file("res://scenes/drive.tscn")
+	_drive_began = Time.get_ticks_msec()
+	_change_to(DRIVE_SCENE, "load.drive")
 
 
 func back_to_menu() -> void:
-	get_tree().paused = false
-	await Loading.cover("load.menu")
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	_note_drive_end()
+	_change_to("res://scenes/main.tscn", "load.menu")
 
 
 ## Starts the same drive again (after the loading page is up).
 func restart_drive() -> void:
+	_note_drive_end()
+	_drive_began = Time.get_ticks_msec()
+	_change_to(DRIVE_SCENE, "load.drive")
+
+
+## How long the player has been in the drive scene, so that the app knows
+## whether it has been used enough to ask them anything (Prompts); -1 = in
+## the menu.
+var _drive_began := -1
+
+
+func _note_drive_end() -> void:
+	if _drive_began < 0:
+		return
+	var seconds := (Time.get_ticks_msec() - _drive_began) / 1000.0
+	_drive_began = -1
+	Prompts.note_drive(seconds)
+
+
+## The drive scene, read from disk in the background while the menu is up
+## (0.7 s of the loading page on a phone) and kept through the drive (a
+## restart reads nothing). Dropped on the way back to the menu, so the drive's
+## meshes and textures are freed with it; the menu asks for it again.
+var _drive_scene: PackedScene
+var _drive_requested := false
+
+
+## Whether resources may be read on another thread: not in a browser
+## (no threads: the "background" load would be the menu's frame) nor with the
+## headless checks' dummy renderer (its storage is not thread-safe: random
+## "wrong RID" errors; OpenGL's and Vulkan's are).
+static func background_loading() -> bool:
+	return not OS.has_feature("web") and DisplayServer.get_name() != "headless"
+
+
+## From the menu once it shows.
+func preload_drive() -> void:
+	if _drive_scene or _drive_requested or not background_loading():
+		return
+	_drive_requested = ResourceLoader.load_threaded_request(DRIVE_SCENE) == OK
+
+
+func _drive_packed() -> PackedScene:
+	if _drive_scene == null and _drive_requested:
+		_drive_scene = ResourceLoader.load_threaded_get(DRIVE_SCENE) as PackedScene # waits for the rest
+	_drive_requested = false
+	if _drive_scene == null:
+		_drive_scene = load(DRIVE_SCENE) as PackedScene
+	return _drive_scene
+
+
+## Android reports one press of "back" twice, in the same frame (seen on
+## Android 16, Godot 4.7.2): the pause menu opened and closed at once, and from
+## a menu page the second one closed the app. True for the first of them only.
+const BACK_ONCE_MS := 250
+var _last_back := -10000
+
+
+func is_new_back() -> bool:
+	var now := Time.get_ticks_msec()
+	var fresh := now - _last_back >= BACK_ONCE_MS
+	if fresh:
+		_last_back = now
+	return fresh
+
+
+## A scene change is under way: a second tap meanwhile built another scene on
+## top of it ("current_scene is null", two loads at once).
+var _changing := false
+
+
+func _change_to(scene: String, status_key: String) -> void:
+	if _changing:
+		return
+	_changing = true
 	get_tree().paused = false
-	await Loading.cover("load.drive")
-	get_tree().reload_current_scene()
+	await Loading.cover(status_key)
+	# Again: the app may have gone to the background (which pauses the drive)
+	# while the page came up; the next scene would start frozen.
+	get_tree().paused = false
+	if scene == DRIVE_SCENE:
+		get_tree().change_scene_to_packed(_drive_packed())
+	else:
+		_drive_scene = null
+		get_tree().change_scene_to_file(scene)
+	await get_tree().process_frame # the new scene is in place
+	_changing = false
 
 
 ## Instructions on the exercise card and the yellow lines: practice and the
@@ -96,6 +182,7 @@ func car_id() -> String:
 
 func record_result(result: Dictionary) -> void:
 	last_result = result
+	Prompts.note_result(result)
 	if mode != Mode.EXAM or demo:
 		return
 	# The map's track stays out of the saved history (thousands of points).
@@ -133,12 +220,10 @@ func _load_history() -> void:
 	var text := FileAccess.get_file_as_string(HISTORY_PATH)
 	var data: Variant = JSON.parse_string(text)
 	if data is Array:
-		history = data
+		history = (data as Array).filter(func(r: Variant) -> bool: return r is Dictionary)
 
 
 func _save_history() -> void:
-	var f := FileAccess.open(HISTORY_PATH, FileAccess.WRITE)
-	if f == null:
-		push_warning("History could not be saved: %s" % error_string(FileAccess.get_open_error()))
-		return
-	f.store_string(JSON.stringify(history))
+	var err := Settings.replace_file(HISTORY_PATH, JSON.stringify(history))
+	if err != OK:
+		push_warning("History could not be saved: %s" % error_string(err))

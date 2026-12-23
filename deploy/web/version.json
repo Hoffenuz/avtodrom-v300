@@ -1,0 +1,14 @@
+{
+  "_comment": "What the newest release is. The app (src/autoload/app_prompts.gd) asks this file whether a newer version than its own is out, and recommends it. __VERSION__ is filled in by scripts/build.py from project.godot. Write a version by hand to pin one: a lower number than the build means nobody is offered that channel. Do that for \"windows\" unless the installer of this version really is on media.avtotestu.uz, and for \"android\" while a Play rollout catches up. Empty notes: the app shows its own wording.",
+  "version": "__VERSION__",
+  "android": {
+    "version": "__VERSION__",
+    "url": "https://play.google.com/store/apps/details?id=uz.avtosmart.avtodrom",
+    "notes": {"uz_latn": "", "uz_cyrl": "", "ru": ""}
+  },
+  "windows": {
+    "version": "__VERSION__",
+    "url": "https://media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-__VERSION__.exe",
+    "notes": {"uz_latn": "", "uz_cyrl": "", "ru": ""}
+  }
+}

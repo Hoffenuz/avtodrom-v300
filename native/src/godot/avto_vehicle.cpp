@@ -143,9 +143,11 @@ void AvtoVehicle::apply_body_params() {
 
 void AvtoVehicle::set_surface_map(const PackedByteArray &p_cells, int p_width, int p_height, const Vector2 &p_origin,
 		float p_cell_size, const PackedFloat32Array &p_grip, const PackedFloat32Array &p_rolling) {
+	// A map smaller than it says would be read past its end.
+	const bool fits = p_width > 0 && p_height > 0 && p_cells.size() >= static_cast<int64_t>(p_width) * p_height;
 	surf_cells_ = p_cells;
-	surf_w_ = p_width;
-	surf_h_ = p_height;
+	surf_w_ = fits ? p_width : 0;
+	surf_h_ = fits ? p_height : 0;
 	surf_origin_ = p_origin;
 	surf_cell_ = p_cell_size > 0.0f ? p_cell_size : 1.0f;
 	surf_grip_ = p_grip;
@@ -168,8 +170,24 @@ bool AvtoVehicle::request_gear(int gear_or_selector) {
 	return sim_->request_gear(gear_or_selector, input_.clutch, input_.auto_clutch);
 }
 
+// The drive train starts afresh (a broken number got in): stopped wheels, the
+// engine as it was.
+void AvtoVehicle::restart_sim() {
+	const avto::VehicleTelemetry t = sim_->telemetry();
+	sim_->reset(t.engine_running);
+	sim_->request_gear(is_automatic() ? t.selector : t.gear, 1.0, true);
+	last_stall_count_ = 0;
+	for (int i = 0; i < 4; ++i) {
+		WheelRuntime &w = wheels_[static_cast<size_t>(i)];
+		w = WheelRuntime{};
+		w.length = sim_->max_length(i);
+		w.prev_length = w.length;
+	}
+}
+
 void AvtoVehicle::teleport(const Transform3D &p_xform, bool p_engine_running) {
 	pending_teleport_ = true;
+	good_xform_ = p_xform;
 	teleport_xform_ = p_xform;
 	teleport_running_ = p_engine_running;
 	set_global_transform(p_xform);
@@ -206,8 +224,19 @@ void AvtoVehicle::_integrate_forces(PhysicsDirectBodyState3D *p_state) {
 	const Vector3 down = -up;
 	const Vector3 lin_vel = p_state->get_linear_velocity();
 	const Vector3 ang_vel = p_state->get_angular_velocity();
+	if (!xform.is_finite() || !lin_vel.is_finite() || !ang_vel.is_finite()) {
+		p_state->set_transform(good_xform_);
+		p_state->set_linear_velocity(Vector3());
+		p_state->set_angular_velocity(Vector3());
+		restart_sim();
+		return;
+	}
+	good_xform_ = xform;
 	const Vector3 com = xform.origin + p_state->get_center_of_mass();
 	PhysicsDirectSpaceState3D *space = p_state->get_space_state();
+	if (space == nullptr) {
+		return;
+	}
 
 	Ref<PhysicsShapeQueryParameters3D> query;
 	query.instantiate();
@@ -259,7 +288,7 @@ void AvtoVehicle::_integrate_forces(PhysicsDirectBodyState3D *p_state) {
 			} else {
 				point = mount + down * static_cast<real_t>(length + radius);
 			}
-			contact = normal.dot(up) > kMinGroundNormalY;
+			contact = point.is_finite() && normal.dot(up) > kMinGroundNormalY;
 		}
 		if (!contact && safe <= 1e-6) {
 			// Started inside something (e.g. pressed against a wall): fall back to a ray.
@@ -311,6 +340,10 @@ void AvtoVehicle::_integrate_forces(PhysicsDirectBodyState3D *p_state) {
 	}
 
 	sim_->step(dt, input_, contacts);
+	if (!sim_->healthy()) {
+		restart_sim();
+		return;
+	}
 
 	for (int i = 0; i < 4; ++i) {
 		const size_t k = static_cast<size_t>(i);

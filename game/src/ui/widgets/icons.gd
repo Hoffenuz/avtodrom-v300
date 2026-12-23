@@ -161,6 +161,10 @@ static func draw(ci: CanvasItem, icon: String, c: Vector2, s: float, color: Colo
 					c + Vector2(s * 0.48, s * 0.02)]), color)
 			ci.draw_polyline(PackedVector2Array([c + Vector2(-s * 0.9, s * 0.35), c + Vector2(-s * 0.9, s * 0.88),
 					c + Vector2(s * 0.9, s * 0.88), c + Vector2(s * 0.9, s * 0.35)]), color, s * 0.13, true)
+		"star":
+			_star(ci, c, s, color, true)
+		"star_empty":
+			_star(ci, c, s, color, false)
 		"info":
 			ci.draw_arc(c, s * 0.88, 0, TAU, 36, color, s * 0.13, true)
 			ci.draw_circle(c + Vector2(0, -s * 0.42), s * 0.12, color)
@@ -194,6 +198,22 @@ static func _arrow(ci: CanvasItem, c: Vector2, s: float, color: Color, dir: floa
 	ci.draw_polyline(ring, Color(0, 0, 0, 0.35 * color.a), s * 0.16, true)
 	ci.draw_colored_polygon(pts, color)
 	ci.draw_polyline(ring, color, maxf(s * 0.05, 1.0), true)
+
+
+## A five-pointed star, filled or as an outline (the rating dialog).
+static func _star(ci: CanvasItem, c: Vector2, s: float, color: Color, filled: bool) -> void:
+	var pts := PackedVector2Array()
+	for k in 10:
+		var a := -PI * 0.5 + k * PI / 5.0
+		var r := s if k % 2 == 0 else s * 0.42
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	var ring := pts.duplicate()
+	ring.append(pts[0])
+	if filled:
+		ci.draw_colored_polygon(pts, color)
+		ci.draw_polyline(ring, color, maxf(s * 0.07, 1.0), true) # polygons have no anti-aliasing
+	else:
+		ci.draw_polyline(ring, color, maxf(s * 0.12, 1.5), true)
 
 
 static func _letter(ci: CanvasItem, text: String, c: Vector2, s: float, color: Color) -> void:

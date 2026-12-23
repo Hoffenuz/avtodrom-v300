@@ -49,8 +49,17 @@ var _finish_state := 0
 var _accel_state := 0
 var _prep_state := 0
 ## Deliberate mistakes for the rule-detection test: "nobelt", "nosignal",
-## "nostop" (crosswalk and railway), "speed" (30 km/h cruise), "redlight".
-var faults: PackedStringArray = []
+## "nostop" (crosswalk and railway), "earlystop" (a proper stop, but metres
+## short of the line: №4, never "did not stop"), "hillover" (the ramp stop
+## taken past the STOP line: №11, not "not performed"), "speed" (30 km/h
+## cruise), "redlight".
+## Set after setup(), so the planned stops are laid out again (the deliberate
+## early stop moves them).
+var faults: PackedStringArray = []:
+	set(value):
+		faults = value
+		if director:
+			_plan_stops()
 var _park_tries := 0
 var _park_x := 0.0
 
@@ -97,10 +106,14 @@ func _plan_stops() -> void:
 		match ex.type:
 			"stop_line":
 				var s := _line_s(d["stop_line"], ex.s0, ex.s1 + 5.0)
-				_stops.append({"s": s - FRONT - 0.45, "wait": 3.6, "kind": "line", "id": ex.id, "done": false})
+				var gap := 3.5 if faults.has("earlystop") else 0.45
+				_stops.append({"s": s - FRONT - gap, "wait": 3.6, "kind": "line", "id": ex.id, "done": false})
 			"hill":
 				var s := _line_s(d["stop_line"], ex.s0, ex.s1 + 5.0)
-				_stops.append({"s": s - FRONT - 1.4, "wait": 3.8, "kind": "hill", "id": ex.id, "done": false})
+				# "hillover": stops with the front over the STOP line (No. 11,
+				# not "the exercise was not performed").
+				var gap := -1.5 if faults.has("hillover") else 1.4
+				_stops.append({"s": s - FRONT - gap, "wait": 3.8, "kind": "hill", "id": ex.id, "done": false})
 			"intersection":
 				var s := _line_s(d["stop_line"], ex.s0, ex.s1)
 				_stops.append({"s": s - FRONT - 0.45, "wait": 0.0, "kind": "light", "id": ex.id,

@@ -70,6 +70,16 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+## The app lost focus or the drive was paused mid-touch: no finger-up will
+## arrive (one left behind turned every later drag into a pinch).
+func release_touch() -> void:
+	if _touches.is_empty():
+		return
+	_touches.clear()
+	_ignored.clear()
+	released.emit()
+
+
 func _notification(what: int) -> void:
 	# A finger lifted outside the window must not leave a stuck drag behind.
 	if what == NOTIFICATION_MOUSE_EXIT_SELF or what == NOTIFICATION_VISIBILITY_CHANGED:

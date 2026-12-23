@@ -30,7 +30,11 @@ func _ready() -> void:
 	data = CourseData.for_vehicle(Session.car_id())
 	quality = int(Settings.get_value("quality"))
 	_apply_graphics()
-	Settings.changed.connect(func(_k: String) -> void: _apply_graphics())
+	# Only what the picture depends on: the camera choice, the guide's count
+	# and the like are saved during the drive too.
+	Settings.changed.connect(func(k: String) -> void:
+		if k in ["quality", "shadows", "render_scale", "fps_limit", "lite_scenery"]:
+			_apply_graphics())
 	Loading.stage("environment")
 	var sun := EnvironmentSetup.create(self, quality, EnvironmentSetup.weather())
 	Loading.stage("course")
@@ -52,6 +56,7 @@ func _ready() -> void:
 		return
 	car = Car.new()
 	car.name = "Car"
+	car.preset = Session.car_id() # before _ready(): the right model from the start
 	add_child(car)
 	car.configure(Session.car_id())
 
@@ -330,7 +335,7 @@ func start_autopilot() -> void:
 ## the average: a one-off hitch (a shader built the first time something is
 ## seen) used to drag the average under the floor and lowered the picture
 ## for good on phones that run the drive at 60 fps.
-const FPS_FLOOR := 22.0
+const FPS_FLOOR := 28.0
 const FPS_SETTLE := 1.5 # s ignored after the loading page (pipelines compiling)
 const FPS_WINDOW := 6.0
 var _fps_t := 0.0
@@ -395,12 +400,17 @@ func _physics_process(delta: float) -> void:
 		return
 	var gov := _governor(controls.throttle, controls.brake)
 	car.throttle = gov.x
-	car.brake = gov.y
+	# A handbrake left on holds the standing car, whatever the gas: beginners
+	# drove off dragging it (a front-driven car pulls away from its rear
+	# brakes). On the estakada it is held just the same until let down.
+	car.parking_hold = car.handbrake > 0.5 and absf(car.get_forward_speed()) < HANDBRAKE_HOLD
+	car.brake = 1.0 if car.parking_hold else gov.y
 	car.clutch = controls.clutch
 	car.steering_wheel = controls.steer_deg
 	_indicator_self_cancel()
 
 
+const HANDBRAKE_HOLD := 1.0 # m/s: rolling faster, it brakes the rear wheels only
 const GOVERNOR_MARGIN := 1.0 # km/h under the limit where the throttle is gone
 const GOVERNOR_BAND := 3.5 # km/h over which it fades out (no jolt at the limit)
 
@@ -440,9 +450,11 @@ func _indicator_self_cancel() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			if results == null or results.visible:
+			if not Session.is_new_back() or results == null or Loading.is_covering():
 				return
-			if _layout_editor:
+			if results.visible:
+				Session.back_to_menu()
+			elif _layout_editor:
 				_layout_editor.finish()
 			elif pause_menu.visible:
 				if not pause_menu.back():
@@ -464,6 +476,12 @@ func _pause() -> void:
 	if results.visible:
 		return
 	get_tree().paused = true
+	# A finger lifted while the drive is paused is never reported to its
+	# control: the gas stayed pressed and the car drove off at "resume".
+	controls.release_touch()
+	hud.release_touch()
+	if pause_menu.visible or _layout_editor:
+		return # already paused (the app left while the settings or the layout page was open)
 	pause_menu.open(_exam_running(), hud.touch_mode and not hud.demo)
 
 
@@ -474,13 +492,17 @@ func _exam_running() -> bool:
 
 ## Touch-control layout, over the paused drive; back to the pause menu after.
 func _edit_layout() -> void:
+	if _layout_editor:
+		return
 	pause_menu.visible = false
-	_layout_editor = HudLayoutEditor.new(hud)
-	_layout_editor.finished.connect(func() -> void:
-		_layout_editor.queue_free()
-		_layout_editor = null
-		pause_menu.open(_exam_running(), true))
-	hud.root.add_child(_layout_editor)
+	var ed := HudLayoutEditor.new(hud)
+	_layout_editor = ed
+	ed.finished.connect(func() -> void:
+		ed.queue_free()
+		if _layout_editor == ed:
+			_layout_editor = null
+			pause_menu.open(_exam_running(), true))
+	hud.root.add_child(ed)
 
 
 func _resume() -> void:
@@ -514,4 +536,13 @@ func _on_finished(result: Dictionary) -> void:
 	Session.record_result(result)
 	await get_tree().create_timer(RESULTS_DELAY).timeout
 	if is_inside_tree():
+		if _layout_editor:
+			_layout_editor.finish()
+		pause_menu.close()
+		controls.release_touch()
+		hud.release_touch()
 		results.show_result(result, director.data if director else null)
+		# Only the dimmed, standing scene behind a page: as in the menu, 30
+		# fps keeps the phone cool (the next drive sets its own limit again).
+		if not DebugShots.perf and not OS.has_feature("web"):
+			Engine.max_fps = 30

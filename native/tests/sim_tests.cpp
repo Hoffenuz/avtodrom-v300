@@ -533,6 +533,36 @@ int main() {
 					r.run(5.0);
 					check(r.forward_speed() < -0.5, "moving backwards (m/s)", r.forward_speed());
 				} },
+		{ "A broken number (NaN) is noticed and a reset clears it",
+				[&] {
+					const double nan = std::nan("");
+					for (const VehicleParams *p : { &onix, &onix_at }) {
+						VehicleSim sim(*p);
+						sim.reset(true);
+						DriverInput in;
+						in.ignition = true;
+						in.auto_clutch = true;
+						std::array<WheelContact, 4> c{};
+						for (int i = 0; i < 4; ++i) {
+							c[static_cast<size_t>(i)].contact = true;
+							c[static_cast<size_t>(i)].spring_length = sim.min_length(i) + 0.05;
+						}
+						sim.step(1.0 / 60.0, in, c);
+						check(sim.healthy(), "healthy at first", sim.healthy());
+						c[0].vx = nan;
+						for (int i = 0; i < 30; ++i) {
+							sim.step(1.0 / 60.0, in, c);
+						}
+						check(!sim.healthy(), "the NaN is noticed", sim.healthy());
+						c[0].vx = 0.0;
+						sim.reset(true);
+						for (int i = 0; i < 60; ++i) {
+							sim.step(1.0 / 60.0, in, c);
+						}
+						check(sim.healthy(), "healthy after a reset", sim.healthy());
+						check(std::isfinite(sim.telemetry().rpm), "rpm is a number", sim.telemetry().rpm);
+					}
+				} },
 	};
 
 	for (const Test &t : tests) {

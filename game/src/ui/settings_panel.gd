@@ -34,12 +34,12 @@ func _ready() -> void:
 			_last_tab = arg.substr(15)
 	_rebuild()
 	Loc.language_changed.connect(func() -> void:
-		for c in get_children():
-			c.queue_free()
 		_rebuild.call_deferred())
 
 
 func _rebuild() -> void:
+	for c in get_children():
+		c.queue_free()
 	var bg := ColorRect.new()
 	bg.color = Color(0.03, 0.04, 0.05, 0.92)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -143,11 +143,24 @@ func _build_tabs() -> void:
 		_tabs.add_child(b)
 
 
+## Once, however often it is asked for in a frame: each call added the
+## section's rows again ("Reset" showed every row twice).
+var _refilling := false
+
+
 func _refill() -> void:
+	if _refilling:
+		return
+	_refilling = true
+	_do_refill.call_deferred()
+
+
+func _do_refill() -> void:
+	_refilling = false
 	for c in _list.get_children():
 		c.queue_free()
 	_scroll.scroll_vertical = 0
-	_build.call_deferred()
+	_build()
 
 
 func _section(key: String) -> void:
@@ -292,6 +305,12 @@ func _build_avtodrom() -> void:
 			["night", Loc.t("set.w_night")], ["rain", Loc.t("set.w_rain")]]), "set.weather_desc")
 	_row("set.route", _toggle("show_route"), "set.route_desc")
 	_row("set.hints", _toggle("show_hints"))
+	var guide := CheckButton.new()
+	guide.button_pressed = int(Settings.get_value("start_guide")) > 0
+	guide.focus_mode = Control.FOCUS_NONE
+	guide.custom_minimum_size = Vector2(90, 50)
+	guide.toggled.connect(func(on: bool) -> void: Settings.set_value("start_guide", 3 if on else 0))
+	_row("set.start_guide", guide, "set.start_guide_desc")
 
 
 func _build_controls() -> void:
@@ -382,6 +401,15 @@ func _build_about() -> void:
 	var ver := str(ProjectSettings.get_setting("application/config/version", "1.0"))
 	tv.add_child(UITheme.label(Loc.t("set.version", [ver]) + "  ·  avtotestu.uz", 16, UITheme.TEXT_DIM))
 	_list.add_child(card)
+	# The app is on Google Play: a way to leave a star without waiting to be
+	# asked (the automatic question is Prompts' business).
+	if AppStore.can_rate():
+		var rate := UITheme.button(Loc.t("rate.go"), 19, 56)
+		rate.custom_minimum_size.x = 260
+		rate.pressed.connect(func() -> void:
+			Prompts.review_done()
+			AppStore.open_rating())
+		_row("set.rate", rate, "set.rate_desc")
 	var copy := UITheme.button(Loc.t("load.copy_log"), 19, 56)
 	copy.custom_minimum_size.x = 260
 	copy.pressed.connect(func() -> void:

@@ -9,6 +9,11 @@ extends Exercise
 enum Phase { CRUISE, SIGNAL, STOPPED, RELEASED }
 
 var phase: Phase = Phase.CRUISE
+## What counts as standing still (shared with the other exercises). The car
+## used to have to dip below a hard speed threshold on the very tick the rule
+## looked: a car held still with the engine shaking it could miss it and be
+## told it had not stopped.
+var watch := StopWatch.new()
 var trigger_s := 0.0
 var signal_t := 0.0
 var stop_t := 0.0
@@ -26,6 +31,7 @@ func _on_begin() -> void:
 
 
 func _tick(dt: float, p: CarProbe) -> void:
+	watch.update(dt, p)
 	match phase:
 		Phase.CRUISE:
 			if director.tracker.s >= trigger_s and p.speed > 1.0:
@@ -35,13 +41,18 @@ func _tick(dt: float, p: CarProbe) -> void:
 				set_hint("hint.emergency_stop")
 		Phase.SIGNAL:
 			signal_t += dt
-			if p.stopped:
+			if watch.standing:
 				phase = Phase.STOPPED
-				stop_t = 0.0
-				if signal_t > float(def.get("stop_within", 2.0)) + 0.35 and not stop_flagged:
+				# It has been standing for watch.held already: both the time
+				# it took to stop and the hazard-light window count from the
+				# moment it came to rest.
+				stop_t = watch.held
+				if signal_t - watch.held > float(def.get("stop_within", 2.0)) + 0.35 and not stop_flagged:
 					stop_flagged = true
 					penalize(19)
-			elif signal_t > 8.0 and not stop_flagged:
+			elif signal_t > float(def.get("stop_within", 2.0)) + 0.35 and not stop_flagged:
+				# Said as soon as the time is up: a car that just drove on was
+				# past the exercise before the old 8 s, with no penalty.
 				stop_flagged = true
 				penalize(19)
 		Phase.STOPPED:
@@ -61,8 +72,11 @@ func _tick(dt: float, p: CarProbe) -> void:
 				director.set_emergency_signal(false)
 				phase = Phase.RELEASED
 				release_t = 0.0
-			if not p.stopped and p.travelled > 0.0 and absf(p.speed) > 0.5:
+			if not watch.standing and p.travelled > 0.0 and absf(p.speed) > 0.5:
 				# Drove off during the signal.
+				if not hazard_ok and not hazard_flagged:
+					hazard_flagged = true
+					penalize(20)
 				director.set_emergency_signal(false)
 				phase = Phase.RELEASED
 		Phase.RELEASED:

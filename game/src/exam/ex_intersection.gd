@@ -7,8 +7,6 @@ extends Exercise
 ##              on red), 4 (stopped > 1 m before the line), 9 (> 30 s to pass
 ##              on green). Indicators are checked by the director's turn list.
 
-const STOP_SPEED := 0.12
-const STABLE_STOP := 0.4 # a crawl through zero speed while creeping up is not a stop
 ## When the light leaves green the driver may go on if a normal stop before
 ## the line is no longer possible (SDA: no emergency braking on amber):
 ## reaction time and a firm but ordinary deceleration.
@@ -17,6 +15,8 @@ const STOP_DECEL := 3.0
 
 var line: Dictionary
 var travel := Vector2.ZERO
+## What counts as standing still (shared with the other exercises).
+var watch := StopWatch.new()
 var approach := "N"
 var box := PackedVector2Array()
 var entered := false
@@ -51,6 +51,7 @@ func _update_hint() -> void:
 
 
 func _tick(dt: float, p: CarProbe) -> void:
+	watch.update(dt, p)
 	var go := director.traffic_go(approach)
 	_update_hint()
 	var front_past := Geo.past(line, travel, p.front)
@@ -58,7 +59,7 @@ func _tick(dt: float, p: CarProbe) -> void:
 		if _was_go and not go:
 			var v := maxf(p.speed, 0.0)
 			_late_amber = -front_past < v * REACTION_S + v * v / (2.0 * STOP_DECEL)
-		elif go or absf(p.speed) < STOP_SPEED:
+		elif go or watch.standing:
 			_late_amber = false
 		_was_go = go
 		# Time on green counts from the moment the car is waiting at (or
@@ -68,11 +69,12 @@ func _tick(dt: float, p: CarProbe) -> void:
 				green_since = director.exam_time
 		elif not go:
 			green_since = -1.0
-		# The last proper stop before the line counts: pulling up closer after
-		# a first stop further back is allowed.
-		if not go and absf(p.speed) < STOP_SPEED and p.stopped_time > STABLE_STOP \
-				and front_past > -6.0 and front_past <= 0.0:
-			stop_gap = -front_past
+		# The stop nearest the line counts: pulling up closer after a first
+		# stop further back is allowed, and so is a stop further back after it.
+		if not go and watch.just_stopped:
+			var gap := -Geo.past(line, travel, watch.front)
+			if gap >= 0.0 and gap < 6.0 and (stop_gap < 0.0 or gap < stop_gap):
+				stop_gap = gap
 		if front_past > 0.0 and not gap_judged:
 			gap_judged = true
 			if stop_gap > float(def.get("max_gap", 1.0)):

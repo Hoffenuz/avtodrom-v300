@@ -127,6 +127,7 @@ func _warm_progress(done: int, total: int) -> void:
 		_warm_text = "%s %d/%d" % [Loc.t("load.shaders"), done, total]
 	_warm_t = now
 	_wait = 0.0
+	_clear_stall()
 	_target = maxf(_target, 0.5 + 0.5 * float(done) / maxf(total, 1))
 	_page.queue_redraw()
 
@@ -184,7 +185,9 @@ func _process(delta: float) -> void:
 		return
 	_spin += delta
 	if _hold < 0 and _fade == 0.0:
-		_wait += delta
+		# A blocked frame (a slow phone building the course) is not a stalled
+		# load: its whole length in one delta brought the message up at once.
+		_wait += minf(delta, 1.0)
 		if _wait > STALL_S and _stall_box == null:
 			_show_stall()
 	# While waiting the bar creeps on (the work gives no progress of its own).
@@ -214,14 +217,26 @@ func guard_begin(tag: String) -> void:
 	if not _guard_enabled():
 		return
 	_guard_frames = -1
+	_write_guard(tag)
+	print("GUARD begin %s" % tag)
+	_beat = Time.get_ticks_msec()
+	_armed = true
+
+
+var _guard_tag := ""
+
+
+func _write_guard(tag: String) -> void:
+	_guard_tag = tag
 	var cfg := ConfigFile.new()
 	cfg.set_value("guard", "tag", tag)
 	cfg.set_value("guard", "renderer", RenderingServer.get_current_rendering_method())
 	cfg.set_value("guard", "time", Time.get_datetime_string_from_system())
 	cfg.save(GUARD_PATH)
-	print("GUARD begin %s" % tag)
-	_beat = Time.get_ticks_msec()
-	_armed = true
+
+
+func _remove_guard() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GUARD_PATH))
 
 
 ## The work is done: the guard goes once GUARD_FRAMES frames have been drawn
@@ -331,12 +346,20 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			_suspended = OS.has_feature("mobile") or what == NOTIFICATION_APPLICATION_PAUSED
+			# Closed or killed in the background while a load is under way is
+			# not a freeze: the mark put such players on the lowest picture.
+			if _armed and _suspended:
+				_remove_guard()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			_beat = Time.get_ticks_msec()
 			_suspended = false
+			if _armed:
+				_write_guard(_guard_tag)
 
 
 func _exit_tree() -> void:
+	if _armed:
+		_remove_guard() # an orderly exit, not a freeze
 	if _watch:
 		_watch_run = false
 		_watch.wait_to_finish()

@@ -18,11 +18,28 @@ var _last_ang := 0.0
 ## True once the player has taken the wheel; until then it only mirrors the
 ## car's steering (keyboard, pad, autopilot) and never drives it.
 var driving := false
+var _halo: Control
+var _readout: Control
+var _readout_text := ""
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_halo = _overlay(_draw_halo)
+	_halo.show_behind_parent = true
+	_readout = _overlay(_draw_readout)
+
+
+## The halo and the read-out have pictures of their own, drawn only when they
+## change: each makes GPU buffers, and the wheel itself turns every frame.
+func _overlay(drawer: Callable) -> Control:
+	var c := Control.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.draw.connect(drawer)
+	add_child(c)
+	return c
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -79,8 +96,7 @@ func set_angle(deg: float) -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var d := minf(size.x, size.y)
-	if _touch >= 0:
-		draw_arc(c, d * 0.455, 0, TAU, 72, Color(UITheme.CAUTION, 0.22), d * 0.06, true)
+	_halo.visible = _touch >= 0
 	# The wheel art faces straight ahead; the orange mark at the top shows how
 	# far round it is.
 	draw_set_transform(c, deg_to_rad(angle_deg), Vector2.ONE)
@@ -88,11 +104,24 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# Turns read-out on the hub (e.g. → 1.2).
 	var turns := angle_deg / 360.0
-	if absf(turns) > 0.02:
-		var f := UITheme.bold()
-		var txt := "%s %.1f" % ["→" if turns > 0 else "←", absf(turns)]
-		var fs := int(clampf(d * 0.075, 13.0, 20.0))
-		var w := f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_style_box(UITheme.box(Color(0, 0, 0, 0.55), 10, 0, UITheme.LINE, 0),
-				Rect2(c.x - w * 0.5 - 8, c.y - fs * 0.75, w + 16, fs * 1.5))
-		draw_string(f, c + Vector2(-w * 0.5, fs * 0.36), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.TEXT)
+	var txt := "%s %.1f" % ["→" if turns > 0 else "←", absf(turns)] if absf(turns) > 0.02 else ""
+	if txt != _readout_text:
+		_readout_text = txt
+		_readout.queue_redraw()
+
+
+func _draw_halo() -> void:
+	var d := minf(size.x, size.y)
+	_halo.draw_arc(size * 0.5, d * 0.455, 0, TAU, 72, Color(UITheme.CAUTION, 0.22), d * 0.06, true)
+
+
+func _draw_readout() -> void:
+	if _readout_text == "":
+		return
+	var c := size * 0.5
+	var f := UITheme.bold()
+	var fs := int(clampf(minf(size.x, size.y) * 0.075, 13.0, 20.0))
+	var w := f.get_string_size(_readout_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	_readout.draw_style_box(UITheme.box(Color(0, 0, 0, 0.55), 10, 0, UITheme.LINE, 0),
+			Rect2(c.x - w * 0.5 - 8, c.y - fs * 0.75, w + 16, fs * 1.5))
+	_readout.draw_string(f, c + Vector2(-w * 0.5, fs * 0.36), _readout_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.TEXT)

@@ -1,0 +1,10 @@
+<uz>
+• To‘xtashni baholash aniqlashtirildi: chiziqqa yetmay to‘xtasangiz ham to‘xtaganingiz hisobga olinadi.
+• Yangi versiya chiqsa, ilovaning o‘zi xabar beradi.
+• Ilova yoqsa, yulduzcha qo‘yib baholashingiz mumkin.
+</uz>
+<ru-RU>
+• Точнее оценивается остановка: если вы остановились, не доезжая до линии, остановка всё равно засчитывается.
+• Приложение само сообщит о выходе новой версии.
+• Если приложение нравится, поставьте ему оценку.
+</ru-RU>

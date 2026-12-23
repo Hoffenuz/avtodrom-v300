@@ -86,6 +86,7 @@ func _lamp_states() -> Array:
 			car.ignition and not car.is_engine_running(), car.is_abs_active()]
 
 
+const BAKED_MAX := 12
 var _baked := {} # lamp states -> SubViewport
 var _baked_for := ""
 
@@ -102,6 +103,12 @@ func _picture(lamps: Array) -> Texture2D:
 		_baked.clear()
 	var key := str(lamps)
 	if not _baked.has(key):
+		# Blinkers and lamps: a handful of combinations in a drive. All 64 would
+		# be as many render targets.
+		if _baked.size() >= BAKED_MAX:
+			var oldest: String = _baked.keys()[0]
+			(_baked[oldest] as SubViewport).queue_free()
+			_baked.erase(oldest)
 		_baked[key] = CanvasBaker.bake(self, size, scale, func(ci: CanvasItem) -> void: _draw_still(ci, lamps))
 		_redraw_next_frame.call_deferred()
 		return null

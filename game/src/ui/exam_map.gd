@@ -79,9 +79,14 @@ func _ready() -> void:
 		cam.cull_mask = (main.cull_mask | Car.LAYER_EXTERIOR) & ~(Car.LAYER_INTERIOR | Weather.LAYER_RAIN)
 	var world := get_viewport().find_world_3d()
 	if world and world.environment:
-		# No haze from 160 m up: the drive's fog is tuned for eye level.
+		# No haze from 160 m up: the drive's fog is tuned for eye level. Thinned
+		# to nothing, not turned off: fog off is another program of every
+		# material on OpenGL, all built in the frame the results came up
+		# (2.8 s on a phone).
 		var env: Environment = world.environment.duplicate()
-		env.fog_enabled = false
+		env.fog_density = 0.0
+		env.fog_height_density = 0.0
+		env.fog_aerial_perspective = 0.0
 		env.volumetric_fog_enabled = false
 		if EnvironmentSetup.weather() == "night":
 			# Moonlight is too dark to read a map by.

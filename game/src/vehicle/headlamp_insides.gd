@@ -17,22 +17,53 @@ const BOWL_DEPTH := 0.04
 var lit: Array = [] # [MeshInstance3D, off material, on material]
 
 
+## Built once per model (the menu shows the Cobalt again and again: 0.1 s
+## of hull tracing on a weak phone each time): model path + bounds -> the
+## lens hull and the parts, [mesh, material off, material on (or null),
+## position, name]. The materials are shared by the copies.
+static var _built := {}
+
+
 ## `lamps`: the car's lamp meshes by name; the hull is Lamp_Head with the
 ## indicator end pieces (the high-beam bowl sits partly under those).
 ## Everything is built in `model`'s space, the space `bounds` was measured in
 ## (Car.headlamp_bounds).
 static func build(lamps: Dictionary, model: Node3D, bounds: Vector4) -> HeadlampInsides:
-	var out := HeadlampInsides.new()
+	var key := "%s|%s" % [model.scene_file_path, bounds] if model.scene_file_path != "" else ""
+	var spec: Dictionary = _built.get(key, {})
+	if spec.is_empty():
+		spec = _make(lamps, model, bounds)
+		if key != "":
+			_built[key] = spec
 	var lamp: MeshInstance3D = lamps["Lamp_Head"]
+	if spec["hull"] and lamp.mesh != spec["hull"]:
+		var keep := lamp.get_surface_override_material(0)
+		lamp.mesh = spec["hull"]
+		lamp.set_surface_override_material(0, keep)
+	var out := HeadlampInsides.new()
+	for p in spec["parts"]:
+		var mi := MeshInstance3D.new()
+		mi.name = p[4]
+		mi.mesh = p[0]
+		mi.material_override = p[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = p[3]
+		model.add_child(mi)
+		if p[2]:
+			out.lit.append([mi, p[1], p[2]])
+	return out
+
+
+static func _make(lamps: Dictionary, model: Node3D, bounds: Vector4) -> Dictionary:
+	var lamp: MeshInstance3D = lamps["Lamp_Head"]
+	var parts: Array = []
 	# The model's old projector disc (the lens mesh's second surface) would
 	# float in front of the new optics: the lens keeps its hull only.
+	var hull: ArrayMesh = null
 	if lamp.mesh.get_surface_count() > 1:
-		var hull := ArrayMesh.new()
+		hull = ArrayMesh.new()
 		hull.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lamp.mesh.surface_get_arrays(0))
 		hull.surface_set_material(0, lamp.mesh.surface_get_material(0))
-		var keep := lamp.get_surface_override_material(0)
-		lamp.mesh = hull
-		lamp.set_surface_override_material(0, keep)
 	var tris := PackedVector3Array()
 	for name in ["Lamp_Head", "Lamp_TurnFL", "Lamp_TurnFR"]:
 		if not lamps.has(name):
@@ -76,43 +107,26 @@ static func build(lamps: Dictionary, model: Node3D, bounds: Vector4) -> Headlamp
 		var ra := h * 0.28
 		var base := _rim_base(tris, ca, ra, fwd)
 		var bottom := base - PROJECTOR_DEPTH
-		out._add(model, _cone(tris, ca, ra, ra * 0.8, fwd, bottom), chrome)
-		out._add(model, _disc(ca, ra * 0.8, ra * 0.66, bottom, fwd), bezel)
-		var lens := out._add(model, _dome(ca, ra * 0.68, bottom, 0.022, fwd), lens_off)
-		out.lit.append([lens, lens_off, lens_on])
+		parts.append([_cone(tris, ca, ra, ra * 0.8, fwd, bottom), chrome, null, Vector3.ZERO, "HeadlampInside"])
+		parts.append([_disc(ca, ra * 0.8, ra * 0.66, bottom, fwd), bezel, null, Vector3.ZERO, "HeadlampInside"])
+		parts.append([_dome(ca, ra * 0.68, bottom, 0.022, fwd), lens_off, lens_on, Vector3.ZERO, "HeadlampInside"])
 		# The high-beam bowl.
 		var cb := Vector2(side * (bounds.x + w * 0.79), bounds.z + h * 0.56)
 		var rb := h * 0.14
 		var bbase := _rim_base(tris, cb, rb, fwd)
-		out._add(model, _bowl(tris, cb, rb, fwd, bbase - BOWL_DEPTH), satin)
-		var bulb := MeshInstance3D.new()
+		parts.append([_bowl(tris, cb, rb, fwd, bbase - BOWL_DEPTH), satin, null, Vector3.ZERO, "HeadlampInside"])
 		var sm := SphereMesh.new()
 		sm.radius = rb * 0.2
 		sm.height = rb * 0.4
 		sm.radial_segments = 16
 		sm.rings = 8
-		bulb.mesh = sm
-		bulb.material_override = bulb_off
-		bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bulb.position = Vector3(cb.x, cb.y, 0.0) + fwd * (bbase - BOWL_DEPTH * 0.45)
-		model.add_child(bulb)
-		out.lit.append([bulb, bulb_off, bulb_on])
-	return out
+		parts.append([sm, bulb_off, bulb_on, Vector3(cb.x, cb.y, 0.0) + fwd * (bbase - BOWL_DEPTH * 0.45), "HeadlampBulb"])
+	return {"hull": hull, "parts": parts}
 
 
 func set_lit(on: bool) -> void:
 	for e in lit:
 		(e[0] as MeshInstance3D).material_override = e[2] if on else e[1]
-
-
-func _add(model: Node3D, mesh: Mesh, mat: Material) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.name = "HeadlampInside"
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	model.add_child(mi)
-	return mi
 
 
 ## The lens hull's position along `fwd` at (x, y), or NAN off the hull.

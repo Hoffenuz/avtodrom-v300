@@ -102,13 +102,19 @@ func back() -> bool:
 
 
 func _open_settings() -> void:
+	# Two taps in one frame opened two pages: closing the first then called
+	# queue_free() on a null _settings - a SIGSEGV in release (Play 1.0.24).
+	if _settings:
+		return
 	_panel.visible = false
-	_settings = SettingsPanel.new()
-	_settings.closed.connect(func() -> void:
-		_settings.queue_free()
-		_settings = null
-		_panel.visible = true)
-	add_child(_settings)
+	var s := SettingsPanel.new()
+	_settings = s
+	s.closed.connect(func() -> void:
+		s.queue_free()
+		if _settings == s:
+			_settings = null
+			_panel.visible = true)
+	add_child(s)
 
 
 func _unhandled_input(event: InputEvent) -> void:

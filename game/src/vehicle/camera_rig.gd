@@ -20,6 +20,11 @@ const ZOOM_MIN := 0.65
 const ZOOM_MAX := 2.2
 const RETURN_DELAY := 1.6 # s after the finger is lifted
 const RETURN_RATE := 2.2 # 1/s, exponential ease back
+## How far the driver's head turns (rad): to the side windows and mirrors, not
+## back - the cabin (pipeline/blender/build_cabin.py) is made for this much.
+const HEAD_YAW := 1.1
+const HEAD_UP := 0.35
+const HEAD_DOWN := 0.5
 const DRAG_TURN := 1.25 # full screen-width drag = 1.25 turns
 const DODGES := [0.35, -0.35, 0.7, -0.7] # rad: sideways steps round a post
 
@@ -87,8 +92,10 @@ func drag(delta_px: Vector2, viewport_width: float) -> void:
 	_idle_t = 0.0
 	var k := TAU * DRAG_TURN / maxf(viewport_width, 1.0)
 	orbit_yaw = wrapf(orbit_yaw - delta_px.x * k, -PI, PI)
-	var lo := -0.15 if mode == Mode.CHASE else -0.9
-	var hi := 1.2 if mode == Mode.CHASE else 0.7
+	var lo := -0.15 if mode == Mode.CHASE else -HEAD_UP
+	var hi := 1.2 if mode == Mode.CHASE else HEAD_DOWN
+	if mode == Mode.COCKPIT:
+		orbit_yaw = clampf(orbit_yaw, -HEAD_YAW, HEAD_YAW)
 	if mode == Mode.TOP:
 		lo = 0.0
 		hi = 0.0

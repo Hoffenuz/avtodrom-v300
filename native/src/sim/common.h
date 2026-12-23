@@ -40,7 +40,7 @@ struct Curve {
 		if (xs.empty()) {
 			return 0.0;
 		}
-		if (x <= xs.front()) {
+		if (!(x > xs.front())) { // a NaN too: the search below would run off the end
 			return ys.front();
 		}
 		if (x >= xs.back()) {

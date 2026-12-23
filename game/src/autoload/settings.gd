@@ -9,6 +9,7 @@ signal changed(key: String)
 
 const PATH := "user://settings.cfg"
 const SECTION := "settings"
+const TMP := ".new"
 
 const DEFAULTS := {
 	"language": "uz_latn", # uz_latn | uz_cyrl | ru
@@ -39,6 +40,8 @@ const DEFAULTS := {
 	"shadows": true,
 	"mirrors": true,
 	"show_hints": true,
+	# Drives that still start with the moving-off guide (StartGuide); 0 = off.
+	"start_guide": 3,
 	# Exam "Yordamchi navigator": the route line, the exercise card, the
 	# notices and the start checklist (off: the candidate drives on their own).
 	"show_route": true,
@@ -86,7 +89,7 @@ var _values: Dictionary = {}
 func _ready() -> void:
 	_values = DEFAULTS.duplicate(true)
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) == OK:
+	if cfg.load(PATH) == OK or cfg.load(PATH + TMP) == OK:
 		for key in cfg.get_section_keys(SECTION):
 			if DEFAULTS.has(key):
 				var v: Variant = cfg.get_value(SECTION, key)
@@ -103,6 +106,7 @@ func _ready() -> void:
 			_values["quality"] = -1
 			_values["render_scale"] = -1.0
 		_values["web_detect"] = WEB_DETECT
+	_tidy()
 	if int(_values["quality"]) < 0:
 		_values["quality"] = detect_quality()
 	for arg in OS.get_cmdline_user_args():
@@ -173,17 +177,49 @@ func save() -> void:
 	for key in _values:
 		if _values[key] != DEFAULTS[key]:
 			cfg.set_value(SECTION, key, _values[key])
-	var err := cfg.save(PATH)
+	var err := replace_file(PATH, cfg.encode_to_text())
 	if err != OK:
 		push_warning("Settings could not be saved (%s)" % error_string(err))
 
 
+## Writes the file beside the old one and swaps them: an app killed half-way
+## through a write leaves the old file, not an empty one.
+static func replace_file(path: String, text: String) -> Error:
+	var f := FileAccess.open(path + TMP, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string(text)
+	f.flush()
+	var err := f.get_error()
+	f.close()
+	if err != OK:
+		return err # a full disk: the old file stays
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path + TMP), ProjectSettings.globalize_path(path))
+
+
+## Values the game indexes tables with, and the layout's shape, whatever the file says.
+func _tidy() -> void:
+	_values["quality"] = clampi(int(_values["quality"]), -1, 2)
+	_values["traffic_count"] = clampi(int(_values["traffic_count"]), 1, 5)
+	_values["start_guide"] = clampi(int(_values["start_guide"]), 0, 3)
+	_values["exam_time_limit_min"] = maxi(int(_values["exam_time_limit_min"]), 1)
+	for key in DEFAULTS:
+		if typeof(DEFAULTS[key]) == TYPE_FLOAT and not is_finite(float(_values[key])):
+			_values[key] = DEFAULTS[key]
+	var layout: Dictionary = _values["hud_layout"]
+	for id in layout.keys():
+		if not layout[id] is Dictionary:
+			layout.erase(id)
+
+
 func reset_to_defaults() -> void:
+	var old := _values
 	_values = DEFAULTS.duplicate(true)
 	_values["quality"] = detect_quality()
 	save()
 	for key in _values:
-		changed.emit(key)
+		if old.get(key) != _values[key]:
+			changed.emit(key)
 
 
 ## Picks a starting quality level from the hardware. The OpenGL fallback

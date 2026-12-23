@@ -55,7 +55,8 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
 `--mode=exam|practice|free --exercise=<id> --demo --car=nexia2|cobalt_at|gentra|gazelle --camera=cockpit|chase|top
 --autopilot --seed=N --traffic=N --traffic-near --traffic-log --quality=0..2 --set=key:value --perf
 --shots=<dir> --shot-every=S --quit-after-s=S --menu-page=... --settings-tab=... --start=exam|free|<id>
---stall-test --print-diagnostics --physics-hz=60 --no-process=<node,...> --keys-sheet (F1 oynasi ochiq) --hang-test`
+--stall-test --print-diagnostics --physics-hz=60 --no-process=<node,...> --keys-sheet (F1 oynasi ochiq) --hang-test
+--prompt-test=rate|update (menyudagi yulduzcha / yangilanish oynasi) --faults=<...> (xato sxemalari, autopilot.gd)`
 - `--set=key:value` qiymatni `str_to_var` bilan o'qiydi: matn qo'shtirnoqda bo'lsin (`"--set=paint_onix:\"red\""`).
 - Eksport EXE sahna yo'lini qabul qilmaydi → `--start=` bilan menyudan kiring.
 - Skrinshot: `--windowed --resolution 1920x1080` (aks holda to'liq ekran va fokusni oladi).
@@ -191,6 +192,93 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
   kirdi = bajarildi (№27 emas, chiziq №17); Gazelle stall_rpm 290 < catch 330 (oldin har startda "o'chdi"
   + №22). C++ testi: har mashina startda stall_count 0.
 
+## To'xtashni hisoblash (2026-12-12)
+- **Bitta joy: `exam/stop_watch.gd` (`StopWatch`)** — "mashina rostdan to'xtadi"ni hamma mashq shu orqali so'raydi:
+  yer tezligi < 0.14 m/s **0.3 s** davom etsa to'xtash hisoblanadi (chiziqqa sudralib borish to'xtash emas),
+  tezlik 0.45 m/s dan oshsa yoki to'xtagan joydan 0.4 m siljisa tugaydi (motor silkitgan mashina hali turgan),
+  `held` — dam olish boshlangan paytdan, `total_held` — barcha to'xtashlar yig'indisi. `just_stopped` tikida
+  `pos`/`front` — to'xtagan payt holati (keyin sudralgan joy emas).
+- **Tuzatilgan asosiy xato:** chiziqdan 3 m dan uzoqda to'xtasa, eski `ex_stop_line` o'sha to'xtashni o'chirib
+  tashlardi → keyin yurganda №11 (20 ball) yoki temir yo'lda №25 (**50 ball**). Endi `ex_stop_line`
+  yondashuvning yozuvini yuritadi (12 m oynasi: har to'xtash, chiziqqa eng yaqini, umumiy turish vaqti) va
+  chiziqni old bufer kesib o'tganda **bir marta** hukm qiladi: to'xtash bor-u uzoq → №4 (5 ball), hech
+  to'xtamagan → №11/№25, umumiy turish 3 s dan kam → №12. Mashq rejimida `hint.stop_closer`
+  ("chiziqqa yaqinroq to'xtang").
+- `ex_hill`: to'xtash chiziqdan 3 m oldinga o'tgan bo'lsa ham to'xtash hisoblanadi → №11 (20), oldin
+  "bajarilmadi" №27 (**100 ball**) edi. `ex_intersection`, `ex_box`, `ex_parallel`, `ex_emergency` ham
+  `StopWatch` ga o'tdi (emergency: to'xtash vaqti `signal_t - watch.held` — 0.3 s tasdiq kechikishi hisobga olinadi).
+- Regress testlar: `--faults=earlystop` (avtopilot chiziqdan 3.5 m oldin qoidaga muvofiq to'xtaydi) →
+  kutilgani `{4}`, `{11, 25, 12}` yo'q; `--faults=hillover` (tepalikda chiziqdan 1.5 m o'tib to'xtaydi) →
+  `{11}` bor, `{27}` yo'q. O'lchangan farq (2026-12-12): earlystop eski kodda crosswalk 20 + railway 50,
+  endi 5 + 5; hillover eski kodda 100 (imtihon yiqilardi), endi 20. `Autopilot.faults` setter'i
+  `_plan_stops()` ni qayta chaqiradi (drive.gd faults'ni setup'dan KEYIN beradi).
+
+## Ilova ichidagi so'rovlar: yangilanish va yulduzcha (2026-12-12)
+- **Qaror bitta joyda: `autoload/app_prompts.gd` (autoload `Prompts`)** — nima, qachon va qanchalik kam
+  so'rash. Holat `user://prompts.cfg` da (sozlamalarda EMAS — "standartga qaytarish" so'rovlarni
+  qaytarmasligi kerak): `use` (drives, exams_passed, minutes, launches), `review` (rated, asks, day),
+  `update` (skip, asks, day). Kun = unix/86400.
+- **Qoidalar:** faqat menyuda, bitta sessiyada bitta savol (`MainMenu._prompted`), menyu chiqqandan 2.5 s keyin
+  (`PROMPT_DELAY`), avval yangilanish — bo'lmasa yulduzcha. Yulduzcha: Android (Play) + ≥2 haydash yoki
+  o'tgan imtihon yoki 15 daqiqa, 4 kunda bir marta, umri bo'yicha 3 marta, "Baholash" bosilsa boshqa so'ramaydi.
+  Haydash 45 s dan qisqa bo'lsa hisoblanmaydi (`Session._note_drive_end`). Web va testlarda (`DebugShots`
+  bayroqlari, headless) o'chiq — `Prompts.enabled()`.
+- **Yangilanish:** `https://avtodrom.avtotestu.uz/version.json` (manba `deploy/web/version.json`, `__VERSION__`
+  ni `build.py` `export_web` yozadi; qo'lda versiya yozsa — o'sha qoladi). Kanal bo'yicha
+  (`AppStore.channel()`: android/windows/web/other), `AppStore.compare` raqamli ("1.0.9" < "1.0.23").
+  Kuniga bir marta so'raladi; "Keyinroq" 3 marta bosilsa shu versiya tashlab ketiladi (`update_skip`).
+  **Android presetlarida `permissions/internet=true`** (oldin faqat VIBRATE edi) — HTTP so'rov uchun shart.
+  Play Core (in-app review/update) plagini yo'q: "Baholash" Play sahifasini (`&showAllReviews=true`) ochadi.
+- **Oynalar:** `ui/widgets/modal_dialog.gd` (`ModalDialog.open(parent, cfg)`) — soya + panel + **bitta yorqin
+  tugma (butun kenglikda, `primary_button`) va ostida xira matn tugmasi** ("ha" va "yo'q" hech qachon bir xil
+  ko'rinmasin); `review_prompt.gd` (5 ta bosiladigan yulduz, `Icons` ga `star`/`star_empty` qo'shilgan),
+  `update_prompt.gd`. Android "back" = `_hold_dialog` → `dlg.dismiss`.
+- Sinash: `--prompt-test=rate|update` (hisoblagichlardan qat'i nazar oynani ko'rsatadi; headless'da ham
+  `enabled()` true bo'ladi). Jurnalda `PROMPT review (...)` / `PROMPT update <eski> -> <yangi>`.
+  Sozlamalar → Ilova haqida da "Yulduzcha qoldirish" qatori (faqat Android).
+- **Oynalarni headless sinash:** `res://tests/prompt_dialogs.tscn -- rate|update [--quit]` (menyusiz;
+  panel/tugma o'lchamlarini va matnlarni chop etadi, `AppStore.compare` va `Prompts.review_wanted`
+  jadvallarini tekshiradi → `CHECK ok`). `run_tests.py` 5-qadami shu. **Headless menyuning o'zi ishlamaydi**
+  (yuklash sahifasi `ShaderWarmup.warm()` da qotadi, `--quit-after-s` ham chiqmaydi) → menyu oynalarini
+  surat bilan tekshirish uchun telefon kerak.
+
+## Telefonda sinash: o'rnatilgan ilova (2026-12-12)
+- Qurilma: POCO X6 5G (23122PCD1G), Android 16, 2712x1220 (yotiq). `adb` ro'yxatida SmartTV ham turadi —
+  **har doim `-s <serial>`** bilan ishlang (`adb devices -l`). Git Bash `/sdcard/...` ni Windows yo'liga
+  aylantiradi → `export MSYS_NO_PATHCONV=1`.
+- Ishga tushirish: `am start -n .../com.godot.game.GodotApp` "Permission Denial" beradi (u activity
+  eksport qilinmagan) → `adb shell monkey -p uz.avtosmart.avtodrom -c android.intent.category.LAUNCHER 1`.
+- **O'rnatilgan build buyruq qatori argumentlarini qabul qilmaydi:** Godot 4.7
+  `GodotActivity.retrieveCommandLineParamsFromLaunchIntent` `command_line_params` ni faqat eksport
+  qilinmagan activity uchun o'qiydi, launcher esa exported (`GodotAppLauncher`) → `--prompt-test`,
+  `--autopilot`, `--demo` telefonda yo'q. Sinov yo'li: menyudagi "Namuna" tugmalari va haqiqiy foydalanish.
+- Release build'da `print()` logcat'ga tushmaydi → tekshiruv ekran suratlari bilan
+  (`adb shell screencap -p /sdcard/x.png` + `adb pull`). Ilova qulaganini
+  `adb logcat -b events -d | grep -E "am_kill|am_proc_start"` ko'rsatadi (am_kill sababini yozadi).
+- **Tuzoq:** fon build'i (`build.py --android`) adb serverini qayta ishga tushiradi → o'sha paytda ketayotgan
+  `adb shell sleep ...` uzilib, buyruq erta qaytadi (o'yin qulagandek ko'rinadi). Uzoq kutishni build bilan
+  birga qilmang.
+- **Yangilanish oynasini haqiqiy tarmoq bilan sinash:** `app_prompts.gd` dagi `MANIFEST` ni vaqtincha
+  `http://127.0.0.1:8099/version.json` qiling, `adb reverse tcp:8099 tcp:8099`, kompyuterda
+  `py -m http.server 8099 --bind 127.0.0.1` (manifestda android versiyasi ilovanikidan katta bo'lsin).
+  Godot HTTPRequest o'z soketlarida ishlaydi — Android'ning cleartext taqiqi (`usesCleartextTraffic`) unga
+  tegishli emas. Sinovdan keyin manbani tiklab **`--android` ni qayta yurgizing**, aks holda export/android
+  dagi APK/AAB test URL bilan qoladi. Tekshirish: APK ichidagi `assets/src/autoload/app_prompts.gdc` ning
+  md5 si toza build'niki bilan bir xil (Android eksportida pck yo'q — fayllar `assets/` ichida).
+- `market://details?id=...&showAllReviews=true` Xiaomi'da "do'konni tanlang" oynasini beradi (Mi App Mall) →
+  `https://play.google.com/store/apps/details?id=...` qoladi.
+- 1.0.23 reliz APK bilan telefonda tasdiqlangan: toza o'rnatishdan keyin 45 s dan uzun ikkita haydash -
+  menyuda yulduzcha oynasi chiqdi; yulduz bosilsa Play sahifasi ochildi va qayta so'ramadi;
+  yangilanish oynasi "Sizda 1.0.23 - yangi 1.0.24" + manifest izohi bilan chiqdi, "Keyinroq" dan keyin
+  o'sha kuni jim, "Yangilash" Play'ni ochdi; piyodalar o'tish joyi va temir yo'l namunalari 0 ball.
+
+## Relizda tekshiriladigan tuzoqlar (2026-12-14, 1.0.24/25)
+- `game/android/build` o'z-o'zidan yo'qolishi mumkin (13-dek. kuni yo'q bo'lgan, `.build_version` qolgan) →
+  `build.py --android` `godot-lib.template_release.aar` FileNotFoundError bilan yiqiladi. Qayta o'rnatish:
+  `android_source.zip` ni shu papkaga ochish + `.gdignore` + `gradle.properties` da `org.gradle.daemon=false`.
+- Fon build buyrug'i oxirida `ls` bo'lsa xabar "exit 0" deydi, eski AAB o'rnida qoladi: `exit=$rc` ni
+  chiqaring va AAB vaqtini/versionCode'ini tekshiring (`java -jar tools/bundletool.jar dump manifest`).
+
 ## Mashina vizual tuzoqlari
 - Kabinadan BodyOuter yashirin (LAYER_EXTERIOR). Gazelle'da `cockpit_shell`: kuzov kabinadan ko'rinadi, ichki
   tomoni `cabin_shell.gdshader` (faqat orqa yuzlar), oyna ichkaridan alohida `GlassInside`; LAYER_INTERIOR
@@ -282,3 +370,52 @@ uchun `run_tests.py` exit kodini emas, `EXIT <kod>` qatorini o'qiydi.
 - "Grafika pasaytirildi" xabari bir marta (`quality_notice`); keyingi avto-pasaytirishlar jim.
 - Android ilova Play'da (2026-11-26, `androidLive: true`). Telefonda sahifa ochilganda `#app-promo` (z 15, aylantirish ogohlantirishidan ustun): Android - Play tugmasi (referrer utm_source=avtodrom_web), iPhone - "tez orada"; X 3 kun, Play bosilsa 30 kun yashirinadi (localStorage `avtodrom-app-promo`). `?src=app` da yo'q. Kichik karta va menyu "Ilova" ham Play'ga olib boradi.
 - Windows o'rnatuvchi: media.avtotestu.uz/AvtoSmart-Avtodrom-Setup-<ver>.exe (`windows:` + `WebLinks.WINDOWS`).
+
+## Play Console crashlari (1.0.17, 2026-12-03)
+- Asosiy sabab (aniq): Godot 4.7.2 xatosi (godot#124258, 4.8 da tuzatilgan). Android + OpenGL + 3D MSAA + ichki bufer
+  (masshtab < 1 yoki adjustment/glow) → `RenderSceneBuffersGLES3::_check_render_buffers` HAR KADRDA yangi FBO yaratadi,
+  o'chirmaydi (~5 MB/s) → `Scudo ERROR: internal map failure`. Tuzatish: `EnvironmentSetup.msaa_leaks()` — Android OpenGL'da
+  MSAA o'chiq, Godot ≥ 4.8 da o'zi yoqiladi. `project.godot`: `msaa_3d.mobile=0`. **1.0.23 dan** o'z Android dvigatelimizda
+  (build nomi `avtosmart`) tuzatilgan va MSAA qaytgan — rasmiy shablon (debug APK) bilan MSAA'ni yoqmang.
+- Stack trace'ni o'qish: `Godot_native_debug_symbols.4.7.2.stable.template_release.android.zip` (Godot GitHub relizi; arm64
+  .so 750 MB) + NDK `llvm-symbolizer --obj=<so> -f -C -i 0x<pc>`. Avval BuildId mosligini tekshiring (`llvm-readelf -n`;
+  rasmiy 4.7.2: 270121fe...).
+- `draw_colored_polygon/polyline` har chaqiruvda GPU bufer yaratadi: har kadr qayta chizmang, qatlamni `transform` bilan
+  suring (`minimap.gd` namuna; `physics_interpolation_mode = OFF`).
+- Telefonda A/B (2026-12-03, POCO X6 5G, imtihon, sifat 1): eski 384 → 3210 MB / 2 daqiqa, yangi 413 MB tekis; sifat 0 da eskisi ham
+  oqmaydi. To'liq imtihon 509 s, 3 ta mashina: 445 MB tekis, 25 marta qayta boshlash 408 MB. Usul: o'yin nusxasi, paket nomi `.test`,
+  argumentlar `/sdcard/Android/data/<paket>/files/args.txt` dan (release Activity intent argumentlarini tashlab yuboradi), `dumpsys meminfo`.
+  `KEYCODE_SLEEP` yubormang: PIN'li telefon qulflanib, o'lchovlar bekor bo'ladi.
+- **Har Android relizdan oldin**: `py scripts/phone_soak.py` (telefonda o'rta/yuqori sifatda haydab turganda; xotira o'ssa FAIL).
+  Godot hisoblagichlari (PERF_MEM) drayver ichidagi oqishni ko'rmaydi. 1.0.19 (20): pedal/rul/asboblar kamroq qayta chiziladi,
+  `Session._change_to` ikki marta yuklashni to'sadi — telefonda hali sinalmagan (2026-12-03).
+- **1.0.20 saboqlari:** tree pauzada bo'lsa barmoq ko'tarilgani kelmaydi → `Drive._pause()` hamma boshqaruvni qo'yib yuboradi (gaz bosilgan qolardi). Yangi touch vidjet = `release_touch()` + `Hud.release_touch` ro'yxati. NaN C++ ga kirsa massivdan tashqarini o'qiydi → `VehicleSim::healthy()`. Fayl yozish: `Settings.replace_file`. Headless fuzz: `ShaderWarmup.enabled()` ni o'chiring, aks holda yuklash sahifasi bosishlarni yutadi.
+- **Salon (1.0.22):** `blender -b --python pipeline/blender/build_cabin.py -- [mashina]` haydovchi ko'zidan nur yuborib `assets/cars/cabin/<car>.glb` yasaydi (teshik yopiq, ko'rinmas uchburchak yo'q, yorug'lik COLOR.r, oynagacha masofa COLOR.g). Mashina modeli yoki `eye_offset` o'zgarsa qayta yurgizing; `.import` da LOD/tangent o'chiq. Bosh burilishi `CameraRig.HEAD_*` — kattalashtirmang, orqasi yasalmagan. Kuchsiz GPU: to'liq ekranli shaffof ColorRect ham 3,5 ms — `visible=false` qiling.
+
+## Android dvigatel va yuklash tezligi (1.0.23, 2026-12-04)
+- **O'z Android dvigateli:** `py scripts/build.py --android-engine` (`C:/gsrc/godot-4.7.2-stable`, NDK 28.2 — `platform/android/detect.py`
+  da versiya almashtirilgan, `.orig` bor; `swappy=no`, `production=yes`, `BUILD_NAME=avtosmart`, ~9 daq) → `tools/android_engine/`
+  (`libgodot_android.so` + o'sha NDK'ning `libc++_shared.so`, strip). `--android` eksportida `android_engine_templates()` ularni
+  `tools/android_engine/android_release.apk` (APK preset vaqtincha `custom_template/release`) va Gradle `godot-lib...aar` ichiga
+  qo'yadi (asl aar: `tools/android_engine/godot-lib.stock.aar.bak`; libs/release ichida boshqa `.aar` qoldirmang). Debug APK — rasmiy.
+  Yamoqlar: `drivers/gles3/shader_gles3.cpp` (Android'da ham keraksiz standart variantlar kompilyatsiya qilinmaydi — sovuq imtihon
+  17,6 → 5,4 s) va `drivers/gles3/storage/render_scene_buffers_gles3.cpp` (MSAA FBO oqishi, godot#124258). Ikkala `.orig` bor.
+- **ShaderWarmup:** kamerada `h_offset` bo'lsa kvadratlar ko'rinmasdi (menyu birinchi kadri 4,2 s) — endi siljitilgan; tez qadamlar
+  (keshdan, <45 ms) guruhlanadi (8 tagacha) — iliq imtihon 3,65 → 1,1 s; ko'zgu (soyasiz quyosh nusxasi) ham yuklashda
+  (`_mirror_begin/_end`: birinchi ko'zgu sahna qismlari bilan BIRGA tepadan chiziladi — alohida kadrda Redmi'da 2,6 s edi; avval
+  birinchi orqaga yurishda 0,75 s qotish). Sahna `warmup_camera()` bersa shu kamera ishlatiladi (menyu).
+- **OpenGL'da shader varianti beradigan narsalar:** tuman o'chiq/yoqiq (natija xaritasi tumanni o'chirib 2,8 s qotardi — endi
+  zichlik 0), soyali/soyasiz quyosh, MultiMesh rang/custom. Yangi SubViewport/Environment qo'shsangiz shularni tekshiring.
+- **Fonda yuklash:** `Session.preload_drive()` (menyu ochilgach drive.tscn, menyu→imtihon −0,7 s), menyu qo'shni mashina modellarini
+  (`_preload_neighbours`). Headless'da o'chiq (`Session.background_loading()`): dummy renderer oqimlar uchun xavfsiz emas.
+- **Menyu (1.0.23):** aylanuvchi shou-zal o'rniga avtodrom surati `assets/ui/menu_backdrop.jpg` (VRAM siqilgan) + mashina shaffof
+  SubViewport'da, faqat o'zgarganda chiziladi (`_redraw_car`); kamera `PROJECTION_FRUSTUM` + `frustum_offset` (lens shift) —
+  har ekran nisbatida suratning mos qismi (`_layout_showroom`). Suratni qayta olish: `tests/menu_backdrop.tscn` faqat telefonda
+  (test nusxa main_scene'i, `[[nom, x, z, yaw, bearing]]`, `MainMenu.backdrop_view` va `BACKDROP_*` bilan bir xil). Menyu mashinasi
+  to'qnashuv qobig'isiz (`rest_pose`); `Car.smooth_lamps` va tom balandligi keshlanadi — almashtirish 140–510 → 15–70 ms.
+- **Redmi Note 8 (zaif, 2026-12-04):** sovuq imtihon 10,8 s (1.0.22: 35 s), iliq menyu 1,2 / imtihon 1,8 s; haydash 42 fps; 8 daq
+  imtihon xotira 304→277 MB; natija oynasi qotishsiz; fuzz 6 daq 0 xato, eng uzun kadr 65 ms. Yangi ob-havo/sozlama birinchi
+  marta ~10 s (yangi shader to'plami, keyin keshdan). `HeadlampInsides` model bo'yicha keshlanadi (Cobalt almashtirish 140 → 36 ms).
+  Natija oynasida `Engine.max_fps = 30`. Telefon test skriptlari: scratchpad `tools/` (serial ichida qattiq yozilgan).
+- `drive.gd` grafikani faqat grafik sozlamalar o'zgarganda qayta qo'llaydi. `--perf` da `DebugShots.mark()` → `PERF_EVENT`
+  (PERF_HITCH bilan solishtirish uchun). Sinov bayroqlari: `--start-delay=S`, `--cycle-cars=S`.

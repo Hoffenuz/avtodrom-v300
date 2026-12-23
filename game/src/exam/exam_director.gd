@@ -160,7 +160,7 @@ func request_start() -> void:
 
 
 func set_emergency_signal(on: bool) -> void:
-	if emergency_on == on:
+	if emergency_on == on or (on and state != State.RUNNING):
 		return
 	emergency_on = on
 	emergency_signal.emit(on)
@@ -245,6 +245,7 @@ func _prepare(dt: float) -> void:
 
 func _begin_running() -> void:
 	state = State.RUNNING
+	DebugShots.mark("exam running")
 	_start_signal_at = 0.0
 	exam_time = 0.0
 	_stall_count = car.get_stall_count()
@@ -420,6 +421,7 @@ func _end(s: State) -> void:
 	if state == State.FINISHED or state == State.FAILED:
 		return
 	state = s
+	DebugShots.mark("exam end")
 	set_emergency_signal(false)
 	state_changed.emit()
 	var r := result()
