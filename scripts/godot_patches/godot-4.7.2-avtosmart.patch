@@ -1,0 +1,144 @@
+diff --git a/SConstruct b/SConstruct
+index d8d9301..374e817 100644
+--- a/SConstruct
++++ b/SConstruct
+@@ -881,7 +881,8 @@ else:
+             # Apple Clang, its linker doesn't like -s.
+             env.AppendUnique(LINKFLAGS=["-Wl,-S", "-Wl,-x", "-Wl,-dead_strip"])
+         else:
+-            env.AppendUnique(LINKFLAGS=["-s"])
++            if env["platform"] != "android":  # android: build.py strips and keeps the symbols
++                env.AppendUnique(LINKFLAGS=["-s"])
+ 
+     # Linker needs optimization flags too, at least for Emscripten.
+     # For other toolchains, this _may_ be useful for LTO too to disambiguate.
+diff --git a/drivers/gles3/rasterizer_canvas_gles3.cpp b/drivers/gles3/rasterizer_canvas_gles3.cpp
+index 3b57052..ce27190 100644
+--- a/drivers/gles3/rasterizer_canvas_gles3.cpp
++++ b/drivers/gles3/rasterizer_canvas_gles3.cpp
+@@ -46,6 +46,20 @@
+ #include "servers/rendering/rendering_server_globals.h"
+ #include "servers/rendering/rendering_server_types.h"
+ 
++#ifndef WEB_ENABLED
++// Unsynchronized map for speed. Some old drivers (Adreno 505/506, Android 8-10)
++// return NULL here and the memcpy crashed: upload with glBufferSubData instead.
++static void _upload_mapped(GLenum p_target, GLintptr p_offset, GLsizeiptr p_size, const void *p_data) {
++	void *buffer = glMapBufferRange(p_target, p_offset, p_size, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
++	if (buffer) {
++		memcpy(buffer, p_data, p_size);
++		glUnmapBuffer(p_target);
++	} else {
++		glBufferSubData(p_target, p_offset, p_size, p_data);
++	}
++}
++#endif
++
+ void RasterizerCanvasGLES3::_update_transform_2d_to_mat4(const Transform2D &p_transform, float *p_mat4) {
+ 	p_mat4[0] = p_transform.columns[0][0];
+ 	p_mat4[1] = p_transform.columns[0][1];
+@@ -297,9 +311,7 @@ void RasterizerCanvasGLES3::canvas_render_items(RID p_to_render_target, Item *p_
+ 		glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
+ #else
+ 		// On Desktop and mobile we map the memory without synchronizing for maximum speed.
+-		void *ubo = glMapBufferRange(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+-		memcpy(ubo, state.light_uniforms, sizeof(LightUniform) * light_count);
+-		glUnmapBuffer(GL_UNIFORM_BUFFER);
++		_upload_mapped(GL_UNIFORM_BUFFER, 0, sizeof(LightUniform) * light_count, state.light_uniforms);
+ #endif
+ 
+ 		GLuint texture_atlas = texture_storage->texture_atlas_get_texture();
+@@ -672,9 +684,7 @@ void RasterizerCanvasGLES3::_render_items(RID p_to_render_target, int p_item_cou
+ 	glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * index, state.instance_data_array);
+ #else
+ 	// On Desktop and mobile we map the memory without synchronizing for maximum speed.
+-	void *buffer = glMapBufferRange(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+-	memcpy(buffer, state.instance_data_array, index * sizeof(InstanceData));
+-	glUnmapBuffer(GL_ARRAY_BUFFER);
++	_upload_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), index * sizeof(InstanceData), state.instance_data_array);
+ #endif
+ 
+ 	glDisable(GL_SCISSOR_TEST);
+@@ -1555,9 +1565,7 @@ void RasterizerCanvasGLES3::_add_to_batch(uint32_t &r_index, bool &r_batch_broke
+ 		glBufferSubData(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), sizeof(InstanceData) * r_index, state.instance_data_array);
+ #else
+ 		// On Desktop and mobile we map the memory without synchronizing for maximum speed.
+-		void *buffer = glMapBufferRange(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT);
+-		memcpy(buffer, state.instance_data_array, r_index * sizeof(InstanceData));
+-		glUnmapBuffer(GL_ARRAY_BUFFER);
++		_upload_mapped(GL_ARRAY_BUFFER, state.last_item_index * sizeof(InstanceData), r_index * sizeof(InstanceData), state.instance_data_array);
+ #endif
+ 		_allocate_instance_buffer();
+ 		r_index = 0;
+diff --git a/drivers/gles3/shader_gles3.cpp b/drivers/gles3/shader_gles3.cpp
+index 4fe333e..6d37bfd 100644
+--- a/drivers/gles3/shader_gles3.cpp
++++ b/drivers/gles3/shader_gles3.cpp
+@@ -709,9 +709,22 @@ void ShaderGLES3::_initialize_version(Version *p_version) {
+ 	p_version->variants.reserve(variant_count);
+ 	for (int i = 0; i < variant_count; i++) {
+ 		p_version->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
++#if !defined(WEB_ENABLED) && !defined(ANDROID_ENABLED)
+ 		Version::Specialization spec;
+ 		_compile_specialization(spec, i, p_version, specialization_default_mask);
+ 		p_version->variants[i].insert(specialization_default_mask, spec);
++#endif
++		// AvtoSmart Avtodrom (web): no eager compile of every variant with the
++		// default specialization. WebGL keeps no program binaries, so nothing
++		// is cached; each material compiled 4 default-spec programs (colour,
++		// colour+instancing, depth, depth+instancing) that the scene never
++		// bound, then the real specialization on top: about 350 of 480 ms per
++		// material on a mid-range phone. _version_bind_shader() compiles the
++		// specialization it needs on the spot, so a missing default is fine.
++		// Android too: on a first start the unused defaults were compiled
++		// besides the specializations the scene binds (Adreno 710: 480 ms a
++		// material). Those are still cached as they are built
++		// (_version_bind_shader saves the version), so later starts load them.
+ 	}
+ 	if (use_cache) {
+ 		_save_to_cache(p_version);
+diff --git a/drivers/gles3/storage/render_scene_buffers_gles3.cpp b/drivers/gles3/storage/render_scene_buffers_gles3.cpp
+index 296206a..5efe69d 100644
+--- a/drivers/gles3/storage/render_scene_buffers_gles3.cpp
++++ b/drivers/gles3/storage/render_scene_buffers_gles3.cpp
+@@ -195,10 +195,17 @@ void RenderSceneBuffersGLES3::_check_render_buffers() {
+ 	bool use_multiview = view_count > 1;
+ 
+ 	if (!use_internal_buffer && internal3d.color != 0) {
++		// AvtoSmart: an MSAA framebuffer on top of the internal textures goes with them.
++		_clear_msaa3d_buffers();
+ 		_clear_intermediate_buffers();
+ 	}
+ 
+-	if ((!use_internal_buffer || internal3d.color != 0) && (msaa3d.mode == RSE::VIEWPORT_MSAA_DISABLED || msaa3d.color != 0)) {
++	// AvtoSmart: MSAA over the internal buffer (scaling, glow) has a framebuffer
++	// and no color buffer of its own. Checking the color alone made it "not set
++	// up" every frame: a new framebuffer each frame, never freed (Android OpenGL
++	// ran out of memory, Scudo "internal map failure"; godot#124258).
++	bool msaa_ready = msaa3d.mode == RSE::VIEWPORT_MSAA_DISABLED || msaa3d.color != 0 || msaa3d.fbo != 0;
++	if ((!use_internal_buffer || internal3d.color != 0) && msaa_ready) {
+ 		// already setup!
+ 		return;
+ 	}
+@@ -268,7 +275,7 @@ void RenderSceneBuffersGLES3::_check_render_buffers() {
+ 		glBindFramebuffer(GL_FRAMEBUFFER, GLES3::TextureStorage::system_fbo);
+ 	}
+ 
+-	if (msaa3d.mode != RSE::VIEWPORT_MSAA_DISABLED && msaa3d.color == 0) {
++	if (msaa3d.mode != RSE::VIEWPORT_MSAA_DISABLED && msaa3d.color == 0 && msaa3d.fbo == 0) {
+ 		// Setup MSAA.
+ 		const GLsizei samples[] = { 1, 2, 4, 8 };
+ 		msaa3d.samples = samples[msaa3d.mode];
+diff --git a/platform/android/detect.py b/platform/android/detect.py
+index fff6944..3569365 100644
+--- a/platform/android/detect.py
++++ b/platform/android/detect.py
+@@ -68,7 +68,7 @@ def get_android_ndk_root(env: "SConsEnvironment"):
+ 
+ # This is kept in sync with the value in 'platform/android/java/app/config.gradle'.
+ def get_ndk_version():
+-    return "29.0.14206865"
++    return "28.2.13676358"  # AvtoSmart: the NDK installed here (official: 29.0.14206865)
+ 
+ 
+ # This is kept in sync with the value in 'platform/android/java/app/config.gradle'.

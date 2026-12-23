@@ -33,3 +33,6 @@
 *.exp binary
 *.lib binary
 *.pdb binary
+
+# Patches apply byte for byte
+*.patch text eol=lf
