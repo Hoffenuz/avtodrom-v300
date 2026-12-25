@@ -80,6 +80,11 @@ func _draw() -> void:
 	var fs := int(clampf(r.size.y * 0.3, 22.0, 34.0))
 	var tx := ic.x + d * 0.5 + 18.0
 	var col := Color.WHITE if primary else UITheme.TEXT
+	# A long title gets smaller letters rather than losing its end.
+	var room := r.end.x - tx - 42.0 # up to the chevron
+	var title_w := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if title_w > room:
+		fs = maxi(15, int(fs * room / title_w))
 	if subtitle == "":
 		draw_string(f, Vector2(tx, ic.y + fs * 0.36), title, HORIZONTAL_ALIGNMENT_LEFT, r.end.x - tx - 16.0, fs, col)
 	else:
