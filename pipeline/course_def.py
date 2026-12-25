@@ -420,17 +420,43 @@ def round_corners(pts):
 
 islands_w = [round_corners(straighten_steps(isl)) for isl in islands_w]
 
-# Kerb corners the scheme draws square and the tracer left slanted: (grass box,
-# concrete box), px. The trucks' pocket (west end), P1 and the first car box.
-SQUARE_CORNERS_PX = [((1199, 414.7, 1216, 462), (1216, 412, 1240, 457.7)),
-                     (None, (1397.7, 980, 1420, 1006)),
-                     ((1250, 840, 1268.4, 866), None)]
+# Local corrections of the traced kerbs, made after the smoothing so that nothing
+# else moves: (add to the island, take from it), px, a box or a polygon.
+KERB_PATCHES_PX = [
+    # Corners the scheme draws square: the trucks' pocket (west end), P1, the first car box.
+    ((1199, 414.7, 1216, 462), (1216, 412, 1240, 457.7)),
+    (None, (1397.7, 980, 1420, 1006)),
+    ((1250, 840, 1268.4, 866), None),
+    # Curves where the tracer followed a sign icon lying on the kerb.
+    # The zmeyka exit island's south side, the middle zmeyka island's south nose.
+    ([(905, 1000.6), (907.2, 1003.7), (911.5, 1008.7), (915.2, 1012), (919.4, 1014.7), (926, 1018.2), (935.4, 1022.1),
+      (944.7, 1024.8), (953.3, 1026.5), (979.4, 1026.9), (986, 1023.3), (980, 1000), (920, 990)], None),
+    ([(676, 955), (672.2, 974.5), (671.6, 979.3), (671.8, 982.9), (673, 987.2), (675, 992), (676.8, 995),
+      (678.8, 997.5), (681.2, 999.6), (683.8, 1001.2), (687.1, 1002.4), (691.1, 1003.3), (697.2, 1004.1),
+      (705.8, 1004.4), (715.3, 1003.9), (719.1, 1003), (723.1, 1001.4), (726.2, 999.4), (729.7, 996.5),
+      (745.3, 982.2), (735, 960), (690, 950)], None),
+    # The loop island's east nose.
+    ([(917.4, 282.6), (924.2, 285.1), (930.3, 288.3), (938.2, 294.1), (943.6, 299.5), (948.7, 305.8), (952.7, 312.4),
+      (954.3, 316.7), (954.8, 319.7), (954.8, 322.9), (953.4, 329.5), (950.4, 336.4), (945.6, 343.2), (942.5, 346.3),
+      (939.2, 349), (915, 330)], None),
+    # The first box island's south side and P1's SW corner.
+    ([(1151, 1009.7), (1158.5, 1013.5), (1167.2, 1016.2), (1178.5, 1019), (1233.5, 1019), (1246.4, 1012.9),
+      (1250.3, 1010.6), (1255.3, 1006.8), (1260.9, 1001.3), (1265.2, 995.4), (1269, 987.5), (1240, 985),
+      (1160, 990)], None),
+    ([(1342.6, 1022.2), (1343.6, 1026.2), (1345.4, 1030.4), (1348.5, 1035.1), (1354.1, 1040.5), (1361.2, 1045),
+      (1369.5, 1048.5), (1380.3, 1051.3), (1390.2, 1052.7), (1407, 1052.7), (1400, 1030), (1360, 1015)], None),
+    # The NE corners of the second box island and of the last one.
+    (None, [(1740.3, 655.5), (1761.2, 667.1), (1768.2, 671.7), (1774.1, 676.4), (1778.9, 681.6), (1781.4, 685.2),
+            (1795, 685.2), (1795, 640), (1740.3, 640)]),
+    ([(1929, 692.8), (1941.4, 692.8), (1962.5, 704.2), (1968.8, 708.4), (1971.3, 710.8), (1974.9, 715.2),
+      (1980, 723.5), (1980, 730), (1960, 730), (1940, 710)], None),
+]
 
 
-def square_corners(pts):
+def patch_kerbs(pts):
     q = Polygon(pts).buffer(0)
-    for fill, cut in SQUARE_CORNERS_PX:
-        fill, cut = [None if b is None else Polygon(wl(list(box(*b).exterior.coords)[:-1])) for b in (fill, cut)]
+    for fill, cut in KERB_PATCHES_PX:
+        fill, cut = [None if z is None else Polygon(wl(list(_zone(z).exterior.coords)[:-1])) for z in (fill, cut)]
         if not q.buffer(0.02).intersects(fill or cut):
             continue
         if fill is not None:
@@ -438,10 +464,17 @@ def square_corners(pts):
         if cut is not None:
             q = q.difference(cut)
         q = max(_parts(q.buffer(0)), key=lambda g: g.area).simplify(0.005)
-    return [[round(x, 3), round(y, 3)] for x, y in list(q.exterior.coords)[:-1]]
+    # Points under 0.1 m apart (where a patch meets the old outline) become one.
+    out = []
+    for x, y in list(q.exterior.coords)[:-1]:
+        if not out or math.dist(out[-1], (x, y)) > 0.1:
+            out.append([round(x, 3), round(y, 3)])
+    if math.dist(out[0], out[-1]) <= 0.1:
+        out.pop()
+    return out
 
 
-islands_w = [square_corners(isl) for isl in islands_w]
+islands_w = [patch_kerbs(isl) for isl in islands_w]
 islands_px = [Polygon([px_of(p) for p in isl]).buffer(0) for isl in islands_w]
 islands_union_px = unary_union(islands_px)
 
@@ -1375,7 +1408,7 @@ sign("1.13", 616, 91.5, "W")                      # steep descent
 # corridor, cars (7.4.3) go on and turn left into the second one.
 sign("4.1.3", 38, 358, "S", plates=("7.4.1",))
 sign("4.1.1", 14, 358, "S", plates=("7.4.3",))
-sign("4.1.3", 38, 432, "S", plates=("7.4.3",))
+sign("4.1.3", 23, 490, "S", plates=("7.4.3",))
 sign("1.12.2", 224, 482, "E")                     # 90° corridor (upper): first turn left
 sign("1.12.2", 523, 564, "E")                     # 90° corridor (lower): first turn left
 sign("4.1.3", 266, 566, "W")                      # the gore: left onto the left road
@@ -1393,7 +1426,7 @@ sign("5.15", 1202, 436, "E", plates=("7.6.1", "7.4.1"))
 # box. Westbound on the bottom road: cars may turn right into the two car boxes
 # open to the south, trucks go straight on.
 sign("4.1.2", 1266, 672, "E", plates=("7.4.1", "4.1.1", "7.4.3"), height=2.9)
-sign("4.1.1", 1746, 660, "E", plates=("7.4.1", "4.1.4", "7.4.3"), height=2.9)
+sign("4.1.1", 1743, 665, "E", plates=("7.4.1", "4.1.4", "7.4.3"), height=2.9)
 sign("4.1.4", 1350, 1030, "W", plates=("7.4.3", "4.1.1", "7.4.1"), height=2.9)
 sign("4.1.4", 1797, 1030, "W", plates=("7.4.3", "4.1.1", "7.4.1"), height=2.9)
 sign("1.12.2", 910, 955, "N")                     # zmeyka B entrance (as on the scheme)
