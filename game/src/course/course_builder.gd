@@ -197,10 +197,6 @@ func _make_materials() -> void:
 	metal.metallic = 0.8
 	metal.roughness = 0.35
 	mat["metal"] = metal
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.12, 0.12, 0.13)
-	dark.roughness = 0.8
-	mat["rubber"] = dark
 	var steel := StandardMaterial3D.new()
 	steel.albedo_color = Color(0.45, 0.44, 0.42)
 	steel.metallic = 0.9
@@ -490,7 +486,7 @@ func _build_markings() -> void:
 		outer = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
 	MeshUtil.add_ribbon(st, _densify(outer, 1.0, true), 0.15, PAINT_Y, true)
 	for a in m["arrows"]:
-		_add_arrow(st, CourseData.v2(a["pos"]), float(a["yaw"]), str(a["kind"]))
+		_add_arrow(st, CourseData.v2(a["pos"]), float(a["yaw"]), str(a["kind"]), float(a.get("turn", 90.0)))
 	st.index()
 	var mesh := st.commit()
 	# Paint follows the estakada deck.
@@ -504,13 +500,15 @@ func _build_markings() -> void:
 	final.surface_set_material(0, mat["paint"])
 	_mesh_instance(final, "Markings", false)
 	for t in m["texts"]:
-		_add_text(str(t["text"]), CourseData.v2(t["pos"]), float(t["yaw"]), float(t["size"]))
+		_add_text(str(t["text"]), CourseData.v2(t["pos"]), float(t["yaw"]), float(t["size"]),
+				float(t.get("squeeze", 1.0)))
 
 
 ## A painted word: a flat quad with the word pre-rendered by
 ## pipeline/make_hud_art.py (a Label3D's live glyph atlas made it vanish for
-## single frames on phones). `size` is the font's em in metres / 0.9.
-func _add_text(text: String, pos: Vector2, yaw_deg: float, size: float) -> void:
+## single frames on phones). `size` is the font's em in metres / 0.9; `squeeze`
+## condenses the word's length.
+func _add_text(text: String, pos: Vector2, yaw_deg: float, size: float, squeeze := 1.0) -> void:
 	var path := "res://assets/textures/road_text_%s.png" % text.md5_text().substr(0, 8)
 	if not ResourceLoader.exists(path):
 		push_warning("Painted word '%s' has no texture (%s): run pipeline/make_hud_art.py" % [text, path])
@@ -518,7 +516,7 @@ func _add_text(text: String, pos: Vector2, yaw_deg: float, size: float) -> void:
 	var tex: Texture2D = load(path)
 	var k := size * 0.9 / TEXT_PX_PER_EM
 	var quad := QuadMesh.new()
-	quad.size = Vector2(tex.get_width(), tex.get_height()) * k
+	quad.size = Vector2(tex.get_width() * squeeze, tex.get_height()) * k
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
 	m.albedo_color = Color(0.93, 0.93, 0.9)
@@ -543,8 +541,9 @@ func _add_text(text: String, pos: Vector2, yaw_deg: float, size: float) -> void:
 ## Road arrows (~4.6 m long): a painted shaft plus a triangular head. `pos` is
 ## the middle of the painted footprint, so a one-way turn arrow has its shaft
 ## off-centre, away from the turn, and stays inside its lane.
-## Local frame: +y = direction of travel, +x = to the driver's right.
-func _add_arrow(st: SurfaceTool, pos: Vector2, yaw_deg: float, kind: String) -> void:
+## Local frame: +y = direction of travel, +x = to the driver's right. `turn_deg`
+## is how far a turn arrow bends.
+func _add_arrow(st: SurfaceTool, pos: Vector2, yaw_deg: float, kind: String, turn_deg := 90.0) -> void:
 	var yaw := deg_to_rad(yaw_deg)
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
 	var right := Vector2(cos(yaw), -sin(yaw))
@@ -562,10 +561,12 @@ func _add_arrow(st: SurfaceTool, pos: Vector2, yaw_deg: float, kind: String) -> 
 		var pts := PackedVector2Array()
 		if not kind.contains("S"):
 			pts.append(Vector2(0, -2.4))
+		var bend := deg_to_rad(turn_deg)
+		var r := 0.9 * 90.0 / turn_deg
 		for k in 9:
-			var a := k / 8.0 * PI * 0.5
-			pts.append(Vector2(s * (0.9 - 0.9 * cos(a)), y0 + 0.9 * sin(a)))
-		shapes.append([pts, Vector2(s, 0), 0.8])
+			var a := k / 8.0 * bend
+			pts.append(Vector2(s * (r - r * cos(a)), y0 + r * sin(a)))
+		shapes.append([pts, Vector2(s * sin(bend), cos(bend)), 0.8])
 	for sh in shapes:
 		var line: PackedVector2Array = sh[0]
 		var dir: Vector2 = sh[1]
@@ -582,30 +583,20 @@ func _add_arrow(st: SurfaceTool, pos: Vector2, yaw_deg: float, kind: String) -> 
 
 
 # --------------------------------------------------------------------------- railway
+## One track: two rails on light sleepers let into the asphalt.
 func _build_railway() -> void:
 	var rw: Dictionary = data.raw.get("railway", {})
 	if rw.is_empty():
 		return
-	var panels := _begin()
+	var sleepers := _begin()
+	for t in rw["sleepers"]:
+		MeshUtil.add_ribbon(sleepers, PackedVector2Array([CourseData.v2(t["a"]), CourseData.v2(t["b"])]),
+				float(rw["sleeper_width"]), PAD_Y, false)
 	var rails := _begin()
-	var rail_list: Array = rw["rails"]
-	if rail_list.size() < 2:
-		return
-	var a0 := CourseData.v2(rail_list[0]["a"])
-	var b0 := CourseData.v2(rail_list[0]["b"])
-	var a1 := CourseData.v2(rail_list[1]["a"])
-	var z0 := minf(a0.y, a1.y) - 0.9
-	var z1 := maxf(a0.y, a1.y) + 0.9
-	MeshUtil.add_polygon(panels, PackedVector2Array([Vector2(a0.x, z0), Vector2(b0.x, z0), Vector2(b0.x, z1),
-			Vector2(a0.x, z1)]), PAINT_Y - 0.002, 1.0)
-	for rr in rail_list:
-		var a := CourseData.v2(rr["a"])
-		var b := CourseData.v2(rr["b"])
-		for off in [-0.76, 0.76]:
-			var p0 := Vector2(a.x, a.y + off)
-			var p1 := Vector2(b.x, b.y + off)
-			MeshUtil.add_ribbon(rails, PackedVector2Array([p0, p1]), 0.075, PAINT_Y + 0.01, false)
-	_mesh_instance(_finish(panels, mat["rubber"], false), "RailwayPanels", false)
+	for rr in rw["rails"]:
+		MeshUtil.add_ribbon(rails, PackedVector2Array([CourseData.v2(rr["a"]), CourseData.v2(rr["b"])]), 0.12,
+				PAINT_Y + 0.015, false)
+	_mesh_instance(_finish(sleepers, mat["concrete"], false), "RailwaySleepers", false)
 	_mesh_instance(_finish(rails, mat["steel"], false), "Rails", false)
 
 

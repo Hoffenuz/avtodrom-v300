@@ -1,0 +1,7 @@
+# Pinned: another version of these moves the traced outlines by up to a
+# centimetre, i.e. rewrites game/data without any change in the code.
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+shapely==2.2.0
+scikit-image==0.26.0
+pillow==13.0.0

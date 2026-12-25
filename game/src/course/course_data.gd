@@ -136,10 +136,19 @@ func surface_at(p: Vector2) -> int:
 	return Surface.OUTSIDE if i < 0 or i >= surface_cells.size() else surface_cells[i]
 
 
-## Distance (m) from p to the nearest kerb face (island outline), capped at 2.55 m.
+## Distance (m) from p to the nearest kerb face (island outline), capped at 2.55 m:
+## read between the centres of the four cells around p, so it is good to a
+## centimetre (a whole cell is 10 cm, as wide as the control line itself).
 func kerb_distance(p: Vector2) -> float:
-	var i := _cell(p)
-	return 2.55 if i < 0 or i >= edge_cells.size() else edge_cells[i] * 0.01
+	var g := (p - grid_origin) / grid_cell - Vector2(0.5, 0.5)
+	var ix := int(floor(g.x))
+	var iz := int(floor(g.y))
+	if ix < 0 or iz < 0 or ix + 1 >= grid_w or iz + 1 >= grid_h or edge_cells.is_empty():
+		return 2.55
+	var i := iz * grid_w + ix
+	var fx := g.x - ix
+	return lerpf(lerpf(edge_cells[i], edge_cells[i + 1], fx),
+			lerpf(edge_cells[i + grid_w], edge_cells[i + grid_w + 1], fx), g.y - iz) * 0.01
 
 
 func exercise(id: String) -> Dictionary:
